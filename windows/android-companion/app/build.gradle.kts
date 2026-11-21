@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+dependencies {
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+}
+
 val productVersion = rootProject.file("../../VERSION").readText().trim()
 val versionParts = productVersion.split('.').map(String::toInt)
 

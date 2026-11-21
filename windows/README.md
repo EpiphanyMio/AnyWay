@@ -48,7 +48,9 @@ Windows 无法运行 Apple 的 Xcode iOS Simulator，因此 Mac 版的 iOS 模�
 2. 使用 Android Studio 打开 `android-companion`，安装 Android SDK 35 和 JDK 17+，构建 `app` 的 debug APK。也可先运行 `python android-companion/prepare_wrapper.py` 还原并校验 Gradle wrapper，再在项目目录运行 `gradlew.bat :app:assembleDebug`。生成的 APK 位于 `app\build\outputs\apk\debug\app-debug.apk`。安装：`adb install -r app\build\outputs\apk\debug\app-debug.apk`。
 3. 在手机上**打开一次**“AnyWay Android 配套应用”，然后在开发者选项的“选择模拟位置信息应用”中选择它。返回 Windows 程序刷新设备，选中 Android 设备后即可使用单点定位、路线模拟、停止和清除。配套 App 支持 Android 8.0/API 26 及更新版本，不需要 root。
 
-Windows 端通过 ADB 向配套 App 的受限广播接收器发送坐标。接收器只接受持有 Android `DUMP` 权限的发送者（ADB shell），并返回明确的成功或错误结果；App 使用 `LocationManager` 的 GPS 和网络测试位置提供者。USB 断开、App 未安装或未被选为模拟定位应用时，Windows 程序会显示失败。部分 App 会识别模拟位置或使用其他定位来源，厂商系统行为也可能不同。Android 模拟器的 `adb emu geo fix` 仅适用于模拟器，本项目的 Android 功能面向实体设备。
+Windows 端通过 ADB 启动配套 App 的模拟定位服务并发送坐标。服务持续更新 Android 的 GPS、网络和融合测试位置，切换到其他手机 App 后仍可运行。使用桌面端或配套 App 的“清除定位”结束服务并恢复系统定位。ADB 定位命令要求发送者持有 Android `DUMP` 权限。USB 断开、配套 App 未安装或未被选为模拟定位应用时，Windows 程序会显示失败。部分 App 会识别模拟位置或使用其他定位来源，厂商系统行为也可能不同。
+
+如果手机装有 Google Play 服务，可在配套 App 中点击“授权大致位置以支持 Google 地图”，让 AnyWay 同步更新 Google Play 的融合定位。
 
 ## HarmonyOS 实体设备
 

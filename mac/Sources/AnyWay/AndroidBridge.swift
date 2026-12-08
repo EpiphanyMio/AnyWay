@@ -1,7 +1,9 @@
 import Foundation
 
 enum AndroidBridge {
+    private static let package = "com.anyway.mac.mock"
     private static let component = "com.anyway.mac.mock/.LocationReceiver"
+    private static let service = "com.anyway.mac.mock/.MockLocationService"
 
     private static var adbURL: URL? {
         let environment = ProcessInfo.processInfo.environment
@@ -51,23 +53,55 @@ enum AndroidBridge {
     }
 
     static func set(_ coordinate: Coordinate, serial: String) throws {
-        try broadcast(["--es", "action", "set", "--es", "latitude",
-                       String(coordinate.latitude), "--es", "longitude",
-                       String(coordinate.longitude)], serial: serial)
+        try send("set", latitude: String(coordinate.latitude),
+                 longitude: String(coordinate.longitude), serial: serial)
     }
 
     static func clear(serial: String) throws {
-        try broadcast(["--es", "action", "clear"], serial: serial)
+        try send("clear", serial: serial)
     }
 
     static func setKeepAwake(_ enabled: Bool, serial: String) throws {
-        try broadcast(["--es", "action", enabled ? "keep-awake" : "allow-sleep"], serial: serial)
+        try send(enabled ? "keep-awake" : "allow-sleep", serial: serial)
+    }
+
+    private static func send(_ action: String, latitude: String? = nil, longitude: String? = nil,
+                             serial: String) throws {
+        var args = ["-s", serial, "shell", "content", "call",
+                    "--uri", "content://\(package).commands", "--method", action]
+        if let latitude, let longitude {
+            args += ["--extra", "latitude:s:\(latitude)", "--extra", "longitude:s:\(longitude)"]
+        }
+        var output = try run(args)
+        if output.contains("Could not find provider: \(package).commands") {
+            var extras = ["--es", "action", action]
+            if let latitude, let longitude {
+                extras += ["--es", "latitude", latitude, "--es", "longitude", longitude]
+            }
+            try broadcast(extras, serial: serial)
+            return
+        }
+        if output.contains("Bundle[{code=3}]") {
+            _ = try run(["-s", serial, "shell", "am", "start-foreground-service", "-n", service])
+            for _ in 0..<15 {
+                Thread.sleep(forTimeInterval: 0.2)
+                output = try run(args)
+                if !output.contains("Bundle[{code=3}]") { break }
+            }
+        }
+        guard output.contains("Bundle[{code=1}]") else {
+            let detail = output.components(separatedBy: "error=").dropFirst().first?
+                .components(separatedBy: "}]").first
+            throw SimctlError.failed(detail ?? (output.contains("Bundle[{code=3}]")
+                ? "Android 模拟定位服务未就绪。请检查手机上的 AnyWay 配套应用。"
+                : "Android 定位失败。\n\(output)"))
+        }
     }
 
     private static func broadcast(_ extras: [String], serial: String) throws {
         let output = try run(["-s", serial, "shell", "am", "broadcast",
-                              "--receiver-foreground", "-n", component] + extras)
-        guard output.range(of: #"result=1(?:,|$)"#, options: .regularExpression) != nil else {
+                              "--receiver-foreground", "--receiver-include-background", "-n", component] + extras)
+        guard output.range(of: #"Broadcast completed: result=1(?:,|$)"#, options: .regularExpression) != nil else {
             let detail = output.components(separatedBy: "data=\"").dropFirst().first?
                 .components(separatedBy: "\"").first
             throw SimctlError.failed(detail ??

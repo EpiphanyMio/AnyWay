@@ -127,8 +127,28 @@ jobs:
           path: release/windows/*
           if-no-files-found: error
 
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify product version
+        run: python3 scripts/check_versions.py
+      - name: Build unsigned iOS app
+        run: bash ios/scripts/build.sh device
+      - name: Name iOS assets
+        run: |
+          version="$(cat VERSION)"
+          mkdir -p release/ios
+          mv "ios/.build/AnyWay-$version-iOS-unsigned.ipa" release/ios/
+          (cd release/ios && shasum -a 256 AnyWay-* > "AnyWay-$version-iOS-SHA256SUMS.txt")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-app
+          path: release/ios/*
+          if-no-files-found: error
+
   publish:
-    needs: [mac, windows]
+    needs: [mac, windows, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -140,6 +160,10 @@ jobs:
         with:
           name: windows-installer
           path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-app
+          path: release-assets
       - name: Publish both platforms under one tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -148,6 +172,7 @@ jobs:
           test -f "release-assets/AnyWay-$(cat VERSION)-Windows-Setup.exe"
           test -f "release-assets/AnyWay-$(cat VERSION)-macOS-Android.apk"
           test -f "release-assets/AnyWay-$(cat VERSION)-Windows-Android.apk"
+          test -f "release-assets/AnyWay-$(cat VERSION)-iOS-unsigned.ipa"
           tag="v$(cat VERSION)"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" release-assets/* --clobber

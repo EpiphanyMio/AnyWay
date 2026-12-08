@@ -1,18 +1,19 @@
 package com.anyway.windows.mock
 
+import android.Manifest
 import android.app.Activity
-import android.app.AppOpsManager
 import android.content.Intent
 import android.os.Bundle
-import android.os.Process
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var googlePermission: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,14 +37,39 @@ class MainActivity : Activity() {
             text = "打开开发者选项"
             setOnClickListener { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
         })
+        googlePermission = Button(this).apply {
+            text = "授权大致位置以支持 Google 地图"
+            setOnClickListener { requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 1) }
+        }
+        layout.addView(googlePermission)
+        layout.addView(Button(this).apply {
+            text = "清除模拟定位"
+            setOnClickListener {
+                try {
+                    MockLocationService.clear(this@MainActivity)
+                    status.text = "模拟定位已清除"
+                } catch (error: RuntimeException) {
+                    status.text = error.message
+                }
+            }
+        })
         setContentView(layout)
     }
 
     override fun onResume() {
         super.onResume()
-        val appOps = getSystemService(APP_OPS_SERVICE) as AppOpsManager
-        val allowed = appOps.checkOpNoThrow(AppOpsManager.OPSTR_MOCK_LOCATION,
-            Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
+        updateStatus()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        updateStatus()
+    }
+
+    private fun updateStatus() {
+        val allowed = MockLocationService.isSelected(this)
         status.text = if (allowed) "已选为模拟定位应用" else "尚未选为模拟定位应用"
+        googlePermission.visibility =
+            if (GoogleMockLocation.isAvailable(this) && !GoogleMockLocation.hasPermission(this)) View.VISIBLE else View.GONE
     }
 }

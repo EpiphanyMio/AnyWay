@@ -27,6 +27,8 @@ jobs:
       - name: Build Mac application
         working-directory: mac
         run: bash scripts/build-app.sh
+      - name: Build iPhone application
+        run: bash ios/scripts/build.sh device
   windows:
     needs: version
     runs-on: windows-latest

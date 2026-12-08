@@ -1,4 +1,4 @@
-"""Check that both platform build paths use the root product version."""
+"""Check that platform build paths use the root product version."""
 from pathlib import Path
 import json
 import re
@@ -21,6 +21,8 @@ checks = {
     "windows/packaging/windows.iss": ("#error AppVersion must be supplied from the root VERSION file",
                                       "AnyWay-{#AppVersion}-Windows-Setup"),
     "windows/AnyWay.spec": ('("../RELEASE_NOTES.json", ".")',),
+    "ios/scripts/build.sh": ('"$ios_dir/../VERSION"', 'MARKETING_VERSION = %s',
+                             'CURRENT_PROJECT_VERSION = %s', 'AnyWay-$version-iOS-unsigned.ipa'),
     ".github/workflows/release.yml": ("$version = (Get-Content VERSION -Raw).Trim()",
                                       '"/DAppVersion=$version" windows/packaging/windows.iss'),
 }

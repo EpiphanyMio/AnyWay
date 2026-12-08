@@ -40,8 +40,19 @@ class DriverReport:
             return "iOS 驱动诊断：" + "、".join(self.missing) + " 未就绪。"
         if (self.mobile_service_installed is None or self.mobile_service_running is None
                 or self.usb_driver_installed is None):
-            return "iOS 驱动诊断：部分组件无法确认，请按指南检查。"
-        return "iOS 驱动已检测到；若仍找不到 iPhone，请检查 USB、信任状态和开发者模式。"
+            return "iOS 驱动诊断：部分组件无法确认；可补全官方设备组件后重新检测。"
+        if self.apple_usb_connected is False:
+            return "iOS 驱动已就绪，但当前未检测到通过 USB 连接的 iPhone。"
+        if self.apple_usb_connected is None:
+            return "iOS 驱动已就绪，但 Windows 未能确认 USB 设备状态。"
+        return "iOS 驱动和 iPhone USB 设备已检测到；若 AnyWay 设备列表仍为空，请检查信任状态和开发者模式。"
+
+    @property
+    def needs_repair(self) -> bool:
+        """Offer the official installer when a required component is missing or unverified."""
+        return self.windows and any(value is not True for value in (
+            self.mobile_service_installed, self.usb_driver_installed,
+        ))
 
     def guide_html(self) -> str:
         if not self.windows:
@@ -49,11 +60,17 @@ class DriverReport:
         lines = ["<b>iOS 连接诊断</b><br>" + self.summary()]
         if self.mobile_service_running is False:
             lines.append("服务已安装但未运行：打开 Windows“服务”（services.msc），找到 Apple Mobile Device Service，尝试启动或重新启动。")
-        if self.missing or self.mobile_service_installed is None or self.usb_driver_installed is None:
-            lines.append(f'驱动补全：可点击下方按钮安装 Apple 官方 <a href="{APPLE_DEVICES_URL}">Apple Devices</a>；'
-                         '无需安装完整 iTunes。完成后重新连接 iPhone 并再次检测。')
-        lines.append(f'连接排查：解锁手机并选择“信任此电脑”；使用可传输数据的 USB 线；'
-                     f'参考 <a href="{APPLE_HELP_URL}">Apple 官方识别设备指南</a>。')
+        if self.needs_repair:
+            lines.append(f'驱动补全：点击下方按钮安装 Apple 官方 <a href="{APPLE_DEVICES_URL}">Apple Devices</a>；'
+                         '如果按钮无法自动安装，也可打开微软商店手动完成。安装后重新连接 iPhone 并再次检测。')
+        if self.apple_usb_connected is False:
+            lines.append('USB 设备：目前没有检测到 Apple USB 设备。请解锁 iPhone、使用支持数据传输的线缆，'
+                         '并在手机提示时选择“信任此电脑”。')
+        elif self.apple_usb_connected is None:
+            lines.append('USB 设备状态未能确认；可打开 Windows 设备管理器检查 Apple Mobile Device USB Driver。')
+        if self.mobile_service_running is False:
+            lines.append('无线发现也依赖 Apple Mobile Device Service；请先启动该服务。')
+        lines.append(f'连接排查：参考 <a href="{APPLE_HELP_URL}">Apple 官方识别设备指南</a>。')
         return "<br>".join(lines)
 
 
@@ -82,14 +99,19 @@ def probe() -> DriverReport:
     import winreg
 
     service = _registry_key_exists(winreg, r"SYSTEM\CurrentControlSet\Services\Apple Mobile Device Service")
+    # Apple Devices may register its service outside the registry view available to
+    # this Python process. SCM is authoritative for both existence and run state.
+    response = _run(["sc.exe", "query", "Apple Mobile Device Service"])
     running = None
-    if service:
-        response = _run(["sc.exe", "query", "Apple Mobile Device Service"])
-        if response and response.returncode == 0:
-            # The state number is stable across localized Windows installations.
-            match = re.search(r":\s*([1-7])\s+(?:\S+)", response.stdout)
-            if match:
-                running = match.group(1) == "4"
+    if response and response.returncode == 0:
+        service = True
+        # The numeric state is stable across localized Windows installations.
+        match = re.search(r"STATE\s*:\s*([1-7])", response.stdout, re.IGNORECASE)
+        if match:
+            running = match.group(1) == "4"
+    elif response and response.returncode != 0 and service is not True:
+        # sc.exe reports a missing service with a nonzero return code (normally 1060).
+        service = False
 
     driver_keys = (r"SYSTEM\CurrentControlSet\Services\usbaapl64",
                    r"SYSTEM\CurrentControlSet\Services\usbaapl",

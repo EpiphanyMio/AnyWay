@@ -1,0 +1,151 @@
+import SwiftUI
+import UIKit
+
+struct SetupView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("appearanceMode") private var appearance = "system"
+    @AppStorage("restoreLastRoute") private var restore = true
+    @AppStorage("autoRefreshDevices") private var autoRefresh = true
+    @AppStorage("ignoredUpdateVersion") private var ignoredUpdate = ""
+    @AppStorage("localDeviceName") private var deviceName = ""
+    @ObservedObject var pairing: DevicePairing
+    @ObservedObject var model: SimulationModel
+    @ObservedObject var search: PlaceSearchController
+    @ObservedObject var updates: UpdateChecker
+    @State private var showReleaseNotes = false
+    @State private var confirmForget = false
+    @State private var confirmClearDraft = false
+    @State private var draftCleared = false
+    @State private var checkedForUpdates = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("外观与启动") {
+                    Picker("外观", selection: $appearance) {
+                        Text("跟随系统").tag("system")
+                        Text("浅色").tag("light")
+                        Text("深色").tag("dark")
+                    }
+                    Toggle("启动时恢复上次路线", isOn: $restore)
+                    Toggle("启动时刷新本机状态", isOn: $autoRefresh)
+                }
+                Section("本机配对") {
+                    if model.isPreview {
+                        Text("系统定位模拟需使用 iOS 27 或更新版本的实体 iPhone。")
+                    } else if #available(iOS 27, *) {
+                        pairingControls
+                    } else {
+                        Text(DeviceError.unsupported.localizedDescription)
+                    }
+                }
+                if !model.isPreview {
+                    Section("本机隧道") {
+                        Button("打开 LocalDevVPN", action: openVPN)
+                        Text("使用定位前打开 LocalDevVPN 并连接。首次模拟可能需要联网安装 Apple 开发者组件。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Section("本机数据") {
+                    Button("清除搜索历史（\(search.history.count) 条）", role: .destructive) {
+                        search.clearHistory()
+                    }
+                    .disabled(search.history.isEmpty)
+                    Button(draftCleared ? "路线记忆已清除" : "清除路线记忆", role: .destructive) {
+                        confirmClearDraft = true
+                    }
+                    .disabled(draftCleared)
+                }
+                Section("版本") { updateControls }
+            }
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .sheet(isPresented: $showReleaseNotes) { ReleaseNotesView(version: updates.currentVersion) }
+            .confirmationDialog("移除这台 iPhone 的 AnyWay 配对记录？", isPresented: $confirmForget) {
+                Button("移除配对记录", role: .destructive, action: pairing.forget)
+            }
+            .confirmationDialog("清除启动时载入的路线记忆？", isPresented: $confirmClearDraft) {
+                Button("清除路线记忆", role: .destructive) {
+                    model.clearSavedDraft()
+                    draftCleared = true
+                }
+            }
+        }
+    }
+
+    private var pairingControls: some View {
+        Group {
+            TextField("设备名称", text: $deviceName)
+            Button("刷新本机状态", systemImage: "arrow.clockwise") { pairing.refresh() }
+            if pairing.isPaired {
+                Label("已保存本机配对记录", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            }
+            if let pin = pairing.pin {
+                Text(pin).font(.system(.largeTitle, design: .monospaced, weight: .bold)).textSelection(.enabled)
+            }
+            if let message = pairing.message {
+                Text(message).font(.subheadline).foregroundStyle(.secondary)
+            } else if !pairing.isPaired {
+                Text("打开 Wi-Fi。开始配对后，在系统设置开启开发者模式并选择「与 AnyWay 配对」。")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            if pairing.isPairing {
+                Button("取消配对", role: .cancel, action: pairing.cancel)
+            } else if model.canChangePairing {
+                Button(pairing.isPaired ? "重新配对" : "开始配对", action: pairing.start)
+                if pairing.isPaired {
+                    Button("移除配对记录", role: .destructive) { confirmForget = true }
+                }
+            }
+            if model.phase == .idle && pairing.isPaired {
+                Button("清除定位", systemImage: "location.slash", action: model.clearLocation)
+            }
+        }
+    }
+
+    private var updateControls: some View {
+        Group {
+            LabeledContent("当前版本", value: updates.currentVersion)
+            if ReleaseNotes.loadIOS(currentVersion: updates.currentVersion) != nil {
+                Button("查看本版本更新") { showReleaseNotes = true }
+            }
+            Button(updates.isChecking ? "正在检查…" : "检查更新") {
+                Task {
+                    await updates.check()
+                    checkedForUpdates = true
+                }
+            }
+            .disabled(updates.isChecking)
+            if let latest = updates.latestVersion {
+                DisclosureGroup("项目最新版本 \(latest)") {
+                    if let url = updates.releaseURL { Link("打开 GitHub 发布页", destination: url) }
+                    let body = updates.releaseNotes
+                    if !body.isEmpty {
+                        Text((try? AttributedString(markdown: body, options: .init(
+                            interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(body))
+                            .font(.footnote)
+                    }
+                    if updates.hasUpdate {
+                        Button(ignoredUpdate == latest ? "已忽略此版本" : "忽略本次更新") {
+                            ignoredUpdate = latest
+                        }
+                        .disabled(ignoredUpdate == latest)
+                    }
+                }
+            }
+            if let error = updates.lastError, checkedForUpdates {
+                Text("检查更新失败。\(error)").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func openVPN() {
+        UIApplication.shared.open(URL(string: "localdevvpn://")!) { opened in
+            if !opened {
+                UIApplication.shared.open(URL(string: "https://apps.apple.com/app/id6755608044")!)
+            }
+        }
+    }
+}

@@ -117,11 +117,18 @@ struct PlaceResult: Identifiable {
     }
 
     init?(mapItem: MKMapItem) {
-        guard let coordinate = try? Coordinate(latitude: mapItem.placemark.coordinate.latitude,
-                                               longitude: mapItem.placemark.coordinate.longitude) else { return nil }
+        #if os(iOS)
+        let location = mapItem.location.coordinate
+        let subtitle = mapItem.addressRepresentations?.fullAddress(includingRegion: false, singleLine: true)
+            ?? mapItem.address?.fullAddress ?? ""
+        #else
+        let location = mapItem.placemark.coordinate
+        let subtitle = mapItem.placemark.title ?? ""
+        #endif
+        guard let coordinate = try? Coordinate(latitude: location.latitude, longitude: location.longitude) else { return nil }
         let name = mapItem.name ?? "未命名地点"
         self.name = name
-        self.subtitle = mapItem.placemark.title ?? ""
+        self.subtitle = subtitle
         self.coordinate = coordinate
         let category = mapItem.pointOfInterestCategory?.rawValue
         self.isSportsGround = SchoolSearchRules.isSportsGround(name: name, category: category)
@@ -190,6 +197,7 @@ final class PlaceSearchController: ObservableObject {
         selected = nil
         message = "正在搜索“\(searchText)”…"
         Task {
+            guard request == requestNumber else { return }
             do {
                 if let campus = PlaceResult.knownCampus(matching: searchText) {
                     results = [campus]
@@ -290,6 +298,7 @@ final class PlaceSearchController: ObservableObject {
 
     private func searchGrounds(near school: PlaceResult, request: Int,
                                schoolResults: [PlaceResult]? = nil) async {
+        guard request == requestNumber else { return }
         selectWithoutRefinement(school)
         message = "已识别为学校，正在搜索附近的运动场地…"
         let latitude = school.coordinate.latitude

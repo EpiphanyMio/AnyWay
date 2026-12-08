@@ -11,11 +11,11 @@ import threading
 import time
 
 from PySide6.QtCore import QEvent, QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPalette, QTextDocument
+from PySide6.QtGui import QDesktopServices, QIcon, QTextDocument
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
-    QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMenu, QToolButton,
+    QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMenu, QToolButton,
     QMainWindow, QMessageBox, QPushButton, QScrollArea, QSpinBox, QSplitter,
-    QTabWidget, QTextEdit, QVBoxLayout, QWidget)
+    QTabBar, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -33,6 +33,7 @@ from .harmony import (HarmonyBridge, configure_hdc,
                       connected_devices as connected_harmony_devices,
                       harmony_usb_connected)
 from .user_data import APP_DIR, DRAFT, SETTINGS, migrate_legacy_data, recent_ip_connections, remember_ip
+from .workbench_theme import workbench_theme
 
 ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
@@ -341,10 +342,29 @@ class MainWindow(QMainWindow):
         row.addWidget(button)
         return button
 
-    def _box(self, title, parent):
-        box = QGroupBox(title)
-        layout = QVBoxLayout(box)
-        parent.addWidget(box)
+    def _card(self, title, parent):
+        card = QWidget()
+        card.setObjectName("sectionCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(9)
+        heading = QLabel(title)
+        heading.setObjectName("sectionTitle")
+        layout.addWidget(heading)
+        parent.addWidget(card)
+        return layout
+
+    def _workspace_page(self, title):
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        page = QWidget()
+        page.setObjectName("workspacePage")
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(10)
+        scroll.setWidget(page)
+        self.workspace_tabs.addTab(scroll, title)
         return layout
 
     def _build_ui(self):
@@ -352,19 +372,23 @@ class MainWindow(QMainWindow):
         root.setObjectName("centralRoot")
         self.setCentralWidget(root)
         outer = QVBoxLayout(root)
-        outer.setContentsMargins(18, 16, 18, 12)
+        outer.setContentsMargins(20, 16, 20, 12)
         outer.setSpacing(12)
         toolbar = QHBoxLayout()
+        toolbar.setSpacing(8)
+        brand = QVBoxLayout()
+        brand.setSpacing(0)
         title = QLabel("AnyWay")
         title.setObjectName("appTitle")
-        toolbar.addWidget(title)
+        brand.addWidget(title)
         subtitle = QLabel("位置模拟工作台")
         subtitle.setObjectName("appSubtitle")
-        toolbar.addWidget(subtitle)
+        brand.addWidget(subtitle)
+        toolbar.addLayout(brand)
         toolbar.addStretch()
-        self._button("设置", lambda: self.show_settings(), toolbar)
         self.import_button = self._button("导入配置", self.import_config, toolbar)
         self.save_button = self._button("保存配置", self.save_config, toolbar)
+        self._button("设置", lambda: self.show_settings(), toolbar)
         outer.addLayout(toolbar)
         self.update_banner = QWidget()
         banner = QHBoxLayout(self.update_banner)
@@ -377,28 +401,55 @@ class MainWindow(QMainWindow):
         self.update_banner.hide()
         outer.addWidget(self.update_banner)
         splitter = QSplitter(Qt.Horizontal)
+        splitter.setHandleWidth(12)
+        splitter.setChildrenCollapsible(False)
         outer.addWidget(splitter, 1)
         left = QWidget()
+        left.setObjectName("mapCard")
+        left.setMinimumWidth(360)
         left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(12, 12, 12, 10)
+        left_layout.setSpacing(10)
+        map_header = QHBoxLayout()
+        map_title = QLabel("地图画布")
+        map_title.setObjectName("sectionTitle")
+        map_header.addWidget(map_title)
+        map_header.addStretch()
+        self.pick_point = QCheckBox("单点选取")
+        self.pick_point.setToolTip("用地图上的位置填写单点定位坐标")
+        map_header.addWidget(self.pick_point)
+        self.point_count = QLabel()
+        self.point_count.setObjectName("pointCount")
+        map_header.addWidget(self.point_count)
+        left_layout.addLayout(map_header)
+
         search_row = QHBoxLayout()
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("搜索地点或学校，例如：北京大学")
+        self.search_input.setPlaceholderText("搜索地点或学校")
+        self.search_input.setAccessibleName("搜索地点或学校")
+        self.search_input.setClearButtonEnabled(True)
         self.search_input.returnPressed.connect(self.search)
         search_row.addWidget(self.search_input, 1)
         self._button("历史", self.show_history, search_row)
-        self._button("搜索", self.search, search_row)
+        self._button("搜索", self.search, search_row).setObjectName("accentButton")
         left_layout.addLayout(search_row)
+        self.search_results = QWidget()
+        self.search_results.setObjectName("sectionCard")
+        results_layout = QVBoxLayout(self.search_results)
+        results_layout.setContentsMargins(8, 8, 8, 8)
         self.results = QListWidget()
-        self.results.setMaximumHeight(94)
+        self.results.setMaximumHeight(104)
+        self.results.setAccessibleName("地点搜索结果")
         self.results.currentRowChanged.connect(self.select_place)
-        left_layout.addWidget(self.results)
+        results_layout.addWidget(self.results)
         result_row = QHBoxLayout()
+        result_row.addStretch()
         self.place_point_button = self._button("设为单点", self.place_as_point, result_row)
         self.place_route_button = self._button("加入路线", self.place_to_route, result_row)
-        result_row.addStretch()
-        left_layout.addLayout(result_row)
+        results_layout.addLayout(result_row)
+        self.search_results.hide()
+        left_layout.addWidget(self.search_results)
         self.map = QWebEngineView()
-        self.map.setObjectName("mapCanvas")
         self.map.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
         self.map.page().profile().setHttpUserAgent(USER_AGENT)
         self.bridge = MapBridge()
@@ -421,25 +472,39 @@ class MainWindow(QMainWindow):
         map_buttons = QHBoxLayout()
         self.undo_button = self._button("撤销上一点", self.undo_point, map_buttons)
         self.clear_route_button = self._button("清空路线", self.clear_route, map_buttons)
-        self._button("适合窗口", lambda: self.draw_map(True), map_buttons)
+        map_buttons.addStretch()
+        self.fit_button = self._button("适合窗口", lambda: self.draw_map(True), map_buttons)
         left_layout.addLayout(map_buttons)
+        self.map_hint = QLabel()
+        self.map_hint.setObjectName("mutedLabel")
+        self.map_hint.setWordWrap(True)
+        left_layout.addWidget(self.map_hint)
         splitter.addWidget(left)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        sidebar = QWidget()
-        sidebar.setObjectName("sidebar")
-        side = QVBoxLayout(sidebar)
-        scroll.setWidget(sidebar)
-        scroll.setMinimumWidth(360)
-        splitter.addWidget(scroll)
-        splitter.setSizes([830, 400])
 
-        self._build_device_panel(side)
+        inspector = QWidget()
+        inspector.setObjectName("inspector")
+        inspector.setMinimumWidth(350)
+        inspector_layout = QVBoxLayout(inspector)
+        inspector_layout.setContentsMargins(0, 0, 0, 0)
+        inspector_layout.setSpacing(0)
+        self.workspace_tabs = QTabWidget()
+        self.workspace_tabs.setObjectName("workspaceTabs")
+        self.workspace_tabs.setDocumentMode(True)
+        self.workspace_tabs.tabBar().setExpanding(True)
+        inspector_layout.addWidget(self.workspace_tabs, 1)
+        splitter.addWidget(inspector)
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 0)
+        splitter.setSizes([850, 365])
 
-        single = self._box("单点定位", side)
-        self.pick_point = QCheckBox("在地图上选点")
-        single.addWidget(self.pick_point)
+        devices = self._workspace_page("设备")
+        self._build_device_panel(devices)
+        devices.addStretch()
+
+        single_page = self._workspace_page("单点定位")
+        single = self._card("定位坐标", single_page)
+        single_tab = self.workspace_tabs.count() - 1
+        self.pick_point.toggled.connect(lambda checked: self._map_pick_changed(checked, single_tab))
         form = QFormLayout()
         self.latitude, self.longitude = QLineEdit("39.9042"), QLineEdit("116.4074")
         form.addRow("纬度", self.latitude)
@@ -447,49 +512,54 @@ class MainWindow(QMainWindow):
         single.addLayout(form)
         row = QHBoxLayout()
         self.set_button = self._button("设置定位", self.set_point, row)
+        self.set_button.setObjectName("primaryButton")
         self.clear_button = self._button("清除定位", self.clear_location, row)
         single.addLayout(row)
+        single_page.addStretch()
 
-        route = self._box("路径编辑", side)
+        route_page = self._workspace_page("路线")
+        route = self._card("路径编辑", route_page)
         self.name = QLineEdit("我的路线")
+        self.name.setPlaceholderText("路线名称")
+        self.name.setAccessibleName("路线名称")
         self.route_editor = QComboBox()
+        self.route_editor.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.route_editor.addItem("共用配置")
         self.route_editor.currentIndexChanged.connect(self._switch_route_editor)
+        self.route_editor.currentTextChanged.connect(self.route_editor.setToolTip)
         route.addWidget(QLabel("编辑路线"))
         route.addWidget(self.route_editor)
         self.restore_shared_button = self._button("恢复使用共用配置", self._restore_shared_route, route)
         self.restore_shared_button.hide()
         route.addWidget(self.name)
-        self.editor_tabs = QTabWidget()
-        map_tab = QWidget()
-        map_tab_layout = QVBoxLayout(map_tab)
-        route_hint = QLabel("在左侧地图单击添加路径点，拖动已有点可调整位置；终点会自动连接起点。")
+        self.editor_tabs = QTabBar()
+        self.editor_tabs.setExpanding(False)
+        self.editor_tabs.setDrawBase(False)
+        self.editor_tabs.setAccessibleName("路线编辑方式")
+        self.editor_tabs.addTab("地图绘制")
+        self.editor_tabs.addTab("坐标文本")
+        route.addWidget(self.editor_tabs)
+        route_hint = QLabel("终点会自动连接起点，形成闭合路线。")
+        route_hint.setObjectName("mutedLabel")
         route_hint.setWordWrap(True)
-        map_tab_layout.addWidget(route_hint)
-        map_tab_layout.addStretch()
-        self.editor_tabs.addTab(map_tab, "地图绘制")
+        route.addWidget(route_hint)
         text_tab = QWidget()
         text_layout = QVBoxLayout(text_tab)
+        text_layout.setContentsMargins(0, 0, 0, 0)
         self.route_text = QTextEdit()
         self.route_text.setPlaceholderText("每行：纬度,经度")
+        self.route_text.setAccessibleName("路线坐标文本")
         self.route_text.setMaximumHeight(115)
         self.route_text.textChanged.connect(self._text_changed)
         text_layout.addWidget(self.route_text)
         self.apply_button = self._button("应用到地图", self.apply_text, text_layout)
-        self.editor_tabs.addTab(text_tab, "坐标文本")
-        route.addWidget(self.editor_tabs)
+        self.apply_button.setObjectName("accentButton")
+        text_tab.hide()
+        route.addWidget(text_tab)
+        self.editor_tabs.currentChanged.connect(lambda index: route_hint.setVisible(index == 0))
+        self.editor_tabs.currentChanged.connect(lambda index: text_tab.setVisible(index == 1))
 
-        track = self._box("400 米环形跑道", side)
-        track_hint = QLabel("先在地图上选择一条长直边的两个端点（20～200 米，不含 200 米）。")
-        track_hint.setWordWrap(True)
-        track.addWidget(track_hint)
-        self.track_side = QComboBox()
-        self.track_side.addItem("右侧展开", "right")
-        self.track_side.addItem("左侧展开", "left")
-        track.addWidget(self.track_side)
-        self.track_button = self._button("由两个端点生成跑道", self.make_track, track)
-
-        params = self._box("移动参数", side)
+        params = self._card("移动参数", route_page)
         form = QFormLayout()
         self.speed = ClickToWheelDoubleSpinBox()
         self.speed.setRange(.01, 100)
@@ -531,7 +601,9 @@ class MainWindow(QMainWindow):
         for name, key in (("间歇慢跑", "campus"), ("轻松跑", "easy"), ("耐力跑", "endurance")):
             self.preset.addItem(name, key)
         params.addWidget(self.preset)
-        custom = QFormLayout()
+        self.custom_speed = QWidget()
+        custom = QFormLayout(self.custom_speed)
+        custom.setContentsMargins(0, 0, 0, 0)
         self.interval = ClickToWheelDoubleSpinBox()
         self.interval.setRange(.1, 20)
         self.interval.setValue(.8)
@@ -546,18 +618,49 @@ class MainWindow(QMainWindow):
         self.recovery.setRange(5, 300)
         self.recovery.setValue(25)
         custom.addRow("低速持续秒数", self.recovery)
-        params.addLayout(custom)
+        params.addWidget(self.custom_speed)
+        self.dynamic.toggled.connect(self._update_speed_fields)
+        self.dynamic_mode.currentIndexChanged.connect(self._update_speed_fields)
+        self._update_speed_fields()
 
+        track = self._card("400 米环形跑道", route_page)
+        track_hint = QLabel("在地图上选择长直边的两个端点，距离至少 20 米且小于 200 米。")
+        track_hint.setObjectName("mutedLabel")
+        track_hint.setWordWrap(True)
+        track.addWidget(track_hint)
+        self.track_side = QComboBox()
+        self.track_side.addItem("右侧展开", "right")
+        self.track_side.addItem("左侧展开", "left")
+        track.addWidget(self.track_side)
+        self.track_button = self._button("由两个端点生成跑道", self.make_track, track)
+        route_page.addStretch()
+
+        dock = QWidget()
+        dock.setObjectName("simulationDock")
+        dock_layout = QVBoxLayout(dock)
+        dock_layout.setContentsMargins(12, 10, 12, 12)
+        dock_layout.setSpacing(8)
+        dock_heading = QHBoxLayout()
+        dock_title = QLabel("路线模拟")
+        dock_title.setObjectName("sectionTitle")
+        self.run_state = QLabel()
+        self.run_state.setObjectName("mutedLabel")
+        dock_heading.addWidget(dock_title)
+        dock_heading.addStretch()
+        dock_heading.addWidget(self.run_state)
+        dock_layout.addLayout(dock_heading)
         run = QHBoxLayout()
         self.start_button = self._button("开始模拟", self.start_route, run)
         self.start_button.setObjectName("primaryButton")
-        self.stop_button = self._button("停止", self.stop_route, run)
-        self.stop_button.setEnabled(False)
-        side.addLayout(run)
-        side.addStretch()
+        run.setStretchFactor(self.start_button, 1)
+        self.stop_button = self._button("停止模拟", self.stop_route, run)
+        self.stop_button.setObjectName("stopButton")
+        dock_layout.addLayout(run)
+        inspector_layout.addWidget(dock)
         self.status = QLabel("连接设备后点击刷新。")
         self.status.setObjectName("statusLabel")
         self.status.setWordWrap(True)
+        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         outer.addWidget(self.status)
         for widget in (self.speed, self.jitter, self.passes, self.variation, self.interval,
                        self.low_min, self.low_sec, self.recovery, self.pace_min, self.pace_sec):
@@ -575,10 +678,12 @@ class MainWindow(QMainWindow):
         outer.addWidget(notice)
 
     def _build_device_panel(self, side):
-        devices = self._box("目标设备", side)
+        devices = self._card("目标设备", side)
         self.device_combo = QComboBox()
+        self.device_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.device_combo.setPlaceholderText("没有可用设备")
         self.device_combo.currentIndexChanged.connect(lambda _index: self._update_action_state())
+        self.device_combo.currentTextChanged.connect(self.device_combo.setToolTip)
         target_row = QHBoxLayout()
         target_row.addWidget(self.device_combo, 1)
         self.rename_device_button = self._button("设备命名", self.rename_device, target_row)
@@ -595,13 +700,13 @@ class MainWindow(QMainWindow):
         self.refresh_button = self._button("刷新设备", self.refresh_devices, actions)
         devices.addLayout(actions)
 
-        wireless = self._box("iPhone 无线连接", side)
+        wireless = self._card("iPhone 无线连接", side)
         ip_row = QHBoxLayout()
         self.iphone_ip = QLineEdit(self.recent_ips[0]["address"] if self.recent_ips else "")
         self.iphone_ip.setPlaceholderText("iPhone IPv4 地址")
         ip_row.addWidget(self.iphone_ip, 1)
         self.ip_button = self._button("通过 IP 连接", self.connect_ios_ip, ip_row)
-        self.ip_button.setObjectName("primaryButton")
+        self.ip_button.setObjectName("accentButton")
         wireless.addLayout(ip_row)
         self.recent_label = QLabel("最近使用")
         wireless.addWidget(self.recent_label)
@@ -651,121 +756,37 @@ class MainWindow(QMainWindow):
         mode = self.settings.get("appearance", "system")
         dark = mode == "dark" or (mode == "system" and
                 QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark)
-        palette = QPalette()
-        for role, light_color, dark_color in (
-            (QPalette.ColorRole.Window, "#f5f7fa", "#151b24"),
-            (QPalette.ColorRole.WindowText, "#1c2938", "#e3eaf0"),
-            (QPalette.ColorRole.Base, "#ffffff", "#242d39"),
-            (QPalette.ColorRole.AlternateBase, "#edf2f5", "#303d49"),
-            (QPalette.ColorRole.Text, "#1c2938", "#e3eaf0"),
-            (QPalette.ColorRole.Button, "#ffffff", "#303d49"),
-            (QPalette.ColorRole.ButtonText, "#1c2938", "#e3eaf0"),
-            (QPalette.ColorRole.Highlight, "#087f77", "#087f77"),
-            (QPalette.ColorRole.HighlightedText, "#ffffff", "#ffffff"),
-        ):
-            palette.setColor(role, QColor(dark_color if dark else light_color))
+        palette, sheet, canvas = workbench_theme(dark)
         self.setPalette(palette)
-        sheet = """
-            QWidget { color: #1c2938; font-size: 13px; }
-            QMainWindow, QWidget#centralRoot, QWidget#sidebar, QDialog { background: #f5f7fa; }
-            QWidget#updateBanner { background: #e9f5f3; border-radius: 9px; }
-            QLabel#appTitle { font-size: 25px; font-weight: 700; color: #102d3b; }
-            QLabel#appSubtitle { color: #677989; margin-left: 8px; }
-            QGroupBox { background: #ffffff; border: 1px solid #dce5eb; border-radius: 16px;
-                        margin-top: 12px; padding: 14px 12px 12px; font-weight: 600; }
-            QGroupBox::title { subcontrol-origin: margin; left: 15px; padding: 0 5px; color: #31516a; }
-            QLineEdit, QTextEdit, QComboBox, QSpinBox, QDoubleSpinBox, QListWidget {
-                color: #1c2938; background: #ffffff; border: 1px solid #cad6df; border-radius: 10px;
-                padding: 5px 7px; selection-background-color: #c8ece8; }
-            QComboBox { padding-right: 34px; }
-            QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right;
-                                   width: 30px; border: 0; border-left: 1px solid #cad6df;
-                                   border-top-right-radius: 9px; border-bottom-right-radius: 9px;
-                                   background: #f2f6f8; }
-            QComboBox::drop-down:hover { background: #e9f5f3; }
-            QComboBox::drop-down:disabled { background: #edf1f4; }
-            QComboBox::down-arrow { image: url("__COMBO_ARROW__"); width: 12px; height: 8px; }
-            QComboBox::down-arrow:disabled { image: url("__DISABLED_DOWN_ARROW__"); }
-            QSpinBox, QDoubleSpinBox { padding-right: 34px; }
-            QSpinBox::up-button, QDoubleSpinBox::up-button {
-                subcontrol-origin: padding; subcontrol-position: top right;
-                width: 30px; height: 15px; border: 0; border-left: 1px solid #cad6df;
-                border-top-right-radius: 9px; background: #f2f6f8; }
-            QSpinBox::down-button, QDoubleSpinBox::down-button {
-                subcontrol-origin: padding; subcontrol-position: bottom right;
-                width: 30px; height: 14px; border: 0; border-left: 1px solid #cad6df;
-                border-top: 1px solid #cad6df; border-bottom-right-radius: 9px;
-                background: #f2f6f8; }
-            QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
-            QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {
-                background: #e9f5f3; }
-            QSpinBox::up-button:pressed, QDoubleSpinBox::up-button:pressed,
-            QSpinBox::down-button:pressed, QDoubleSpinBox::down-button:pressed {
-                background: #d9f1ed; }
-            QSpinBox::up-button:disabled, QDoubleSpinBox::up-button:disabled,
-            QSpinBox::down-button:disabled, QDoubleSpinBox::down-button:disabled {
-                background: #edf1f4; }
-            QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
-                image: url("__SPIN_UP_ARROW__"); width: 12px; height: 8px; }
-            QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
-                image: url("__COMBO_ARROW__"); width: 12px; height: 8px; }
-            QSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:disabled {
-                image: url("__DISABLED_UP_ARROW__"); }
-            QSpinBox::down-arrow:disabled, QDoubleSpinBox::down-arrow:disabled {
-                image: url("__DISABLED_DOWN_ARROW__"); }
-            QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled,
-            QSpinBox:disabled, QDoubleSpinBox:disabled, QListWidget:disabled {
-                color: #536675; background: #edf1f4; }
-            QComboBox QAbstractItemView { color: #1c2938; background: #ffffff;
-                                      selection-color: #075b55; selection-background-color: #d9f1ed; }
-            QLineEdit:focus, QTextEdit:focus, QComboBox:focus,
-            QSpinBox:focus, QDoubleSpinBox:focus { border: 1px solid #087f77; }
-            QPushButton { color: #173042; background: #ffffff; border: 1px solid #cad6df;
-                          border-radius: 12px; padding: 8px 14px; font-weight: 500; }
-            QPushButton:hover { background: #e9f5f3; border-color: #78b8ae; }
-            QPushButton:pressed { background: #d9f1ed; border-color: #087f77; }
-            QPushButton:disabled { color: #536675; background: #edf1f4; border-color: #d9e1e7; }
-            QPushButton#primaryButton { background: #087f77; color: white; border-color: #087f77;
-                                        font-weight: 600; }
-            QPushButton#primaryButton:hover { background: #076e67; }
-            QPushButton#primaryButton:disabled { color: #536675; background: #edf1f4;
-                                                  border-color: #d9e1e7; }
-            QCheckBox:disabled { color: #536675; }
-            QScrollArea { border: 0; background: #f5f7fa; }
-            QSplitter::handle { background: #dce5eb; }
-            QTabWidget::pane { border: 1px solid #dce5eb; border-radius: 10px; }
-            QTabBar::tab { color: #31516a; padding: 7px 12px; background: #edf2f5; border-radius: 9px; }
-            QTabBar::tab:selected { background: #d9f1ed; color: #075b55; }
-            QLabel#statusLabel { background: #e8f2f4; border-radius: 12px; padding: 9px 12px; }
-            QLabel#noticeLabel { color: #657582; font-size: 11px; }
-        """
-        if dark:
-            colors = {
-                "#1c2938": "#e3eaf0", "#f5f7fa": "#151b24", "#102d3b": "#f2f8fa",
-                "#677989": "#a7b7c5", "#ffffff": "#242d39", "#dce5eb": "#3b4a59",
-                "#31516a": "#bfd4df", "#cad6df": "#506274", "#c8ece8": "#245c59",
-                "#f2f6f8": "#303d49", "#e9f5f3": "#34514f", "#edf1f4": "#303944",
-                "#d9f1ed": "#245c59", "#536675": "#9baebc", "#075b55": "#e2fffa",
-                "#173042": "#e3eaf0", "#78b8ae": "#72c7ba", "#d9e1e7": "#475766",
-                "#edf2f5": "#303d49", "#e8f2f4": "#263d48", "#657582": "#a7b7c5",
-            }
-            for light_color, dark_color in colors.items():
-                sheet = sheet.replace(light_color, dark_color)
-        suffix = "_dark" if dark else ""
-        for placeholder, filename in (
-            ("__COMBO_ARROW__", f"combo_arrow{suffix}.svg"),
-            ("__SPIN_UP_ARROW__", f"spin_up_arrow{suffix}.svg"),
-            ("__DISABLED_DOWN_ARROW__", f"down_arrow_disabled{suffix}.svg"),
-            ("__DISABLED_UP_ARROW__", f"spin_up_arrow_disabled{suffix}.svg"),
-        ):
-            sheet = sheet.replace(placeholder, Path(__file__).with_name(filename).as_posix())
         self.setStyleSheet(sheet)
+        self.map.page().setBackgroundColor(canvas)
         if self.map_ready:
             self._js("setTheme", dark)
 
     def _system_theme_changed(self, _scheme):
         if self.settings.get("appearance", "system") == "system":
             self._apply_style()
+
+    def _update_speed_fields(self):
+        enabled = self.dynamic.isChecked()
+        custom = self.dynamic_mode.currentData() == "custom"
+        self.dynamic_mode.setVisible(enabled)
+        self.preset.setVisible(enabled and not custom)
+        self.custom_speed.setVisible(enabled and custom)
+
+    def _update_map_hint(self):
+        if self.pick_point.isChecked():
+            hint = "单击地图选择定位坐标。"
+        elif self.text_pending:
+            hint = "坐标文本有改动，请先在「路线」中应用到地图。"
+        else:
+            hint = "单击地图添加路径点，拖动路径点可调整位置。"
+        self.map_hint.setText(hint)
+
+    def _map_pick_changed(self, checked, single_tab):
+        if checked:
+            self.workspace_tabs.setCurrentIndex(single_tab)
+        self._update_map_hint()
 
     def _show_research_notice(self):
         QMessageBox.warning(self, "使用须知", RESEARCH_NOTICE, QMessageBox.Ok)
@@ -1004,22 +1025,28 @@ class MainWindow(QMainWindow):
 
         def finished(result):
             self._refreshing = False
-            if not self.runners and not self._device_busy:
-                found, errors, harmony_attached, required, transports = result
-                direct = {udid: address for udid, address in self.direct_iphone_addresses.items()
-                          if transports.get(udid) != "USB"}
-                for udid, address in direct.items():
-                    if ("ios", udid) not in found:
-                        found.append(("ios", udid))
-                    transports[udid] = address
-                self._set_devices((found, errors, harmony_attached, required, transports, direct))
-            self._update_action_state()
+            try:
+                if not self.runners and not self._device_busy:
+                    found, errors, harmony_attached, required, transports = result
+                    direct = {udid: address for udid, address in self.direct_iphone_addresses.items()
+                              if transports.get(udid) != "USB"}
+                    for udid, address in direct.items():
+                        if ("ios", udid) not in found:
+                            found.append(("ios", udid))
+                        transports[udid] = address
+                    self._set_devices((found, errors, harmony_attached, required, transports, direct))
+            except Exception as exc:
+                self.status.setText(f"刷新设备列表失败：{exc}")
+            finally:
+                self._update_action_state()
 
         def failed(message):
             self._refreshing = False
-            self._update_action_state()
-            if not self.runners and not self._device_busy:
-                self.status.setText(message)
+            try:
+                if not self.runners and not self._device_busy:
+                    self.status.setText(message)
+            finally:
+                self._update_action_state()
 
         self._task(discover, finished, "正在刷新已发现的设备…", failed)
 
@@ -1054,23 +1081,8 @@ class MainWindow(QMainWindow):
                 guided.add(first)
                 self.settings["developer_mode_guide_shown_udids"] = sorted(guided)
                 self._write_json(SETTINGS, self.settings)
-                QMessageBox.information(
-                    self, "在 iPhone 上开启开发者模式",
-                    "已尝试显示 iPhone 的开发者模式开关。请在手机上：\n\n"
-                    "1. 解锁手机，打开“设置 → 隐私与安全性 → 开发者模式”。\n"
-                    "2. 打开开关并选择“重新启动”。\n"
-                    "3. 重启后解锁，确认“打开开发者模式”，按提示输入锁屏密码。\n"
-                    "4. 回到 AnyWay，点击“刷新”重新连接。",
-                    QMessageBox.Ok)
         if harmony_attached:
-            answer = QMessageBox.question(
-                self, "安装 HarmonyOS 设备工具",
-                "未检测到 HarmonyOS SDK/hdc。是否打开华为官方 Command Line Tools 下载与安装说明？\n\n"
-                "安装或解压后再次点击“刷新”，程序会自动查找常见 SDK 目录并配置当前运行环境。",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
-            if answer == QMessageBox.Yes:
-                QDesktopServices.openUrl(QUrl(
-                    "https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-commandline-get"))
+            self.status.setText("已连接华为 USB 设备，但未找到 hdc。请安装华为官方 Command Line Tools 后重新刷新设备。")
 
     def check_ios_drivers(self):
         self._task(probe_ios_drivers, self._show_driver_diagnosis, "正在检查 iOS 驱动…")
@@ -1206,25 +1218,19 @@ class MainWindow(QMainWindow):
     def _show_driver_diagnosis(self, report: DriverReport):
         self.driver_guide.setText(report.guide_html())
         self.driver_guide.show()
-        self.repair_button.setVisible(report.windows and any(
-            item in report.missing for item in
-            ("Apple Mobile Device Service", "Apple Mobile Device USB Driver")))
+        self.repair_button.setVisible(report.needs_repair)
         self.status.setText(report.summary())
 
     def repair_ios_drivers(self):
-        self.repair_button.setEnabled(False)
         def finished(message):
             self.repair_button.setEnabled(True)
             self.status.setText(message)
-            self.check_ios_drivers()
         def failed(message):
             self.repair_button.setEnabled(True)
             self.status.setText(message)
-        task = Task(install_apple_devices)
-        task.signals.result.connect(finished)
-        task.signals.error.connect(failed)
-        self.status.setText("正在安装 Apple Devices 所需设备组件…")
-        self.pool.start(task)
+        self.repair_button.setEnabled(False)
+        self._device_task(install_apple_devices, finished,
+                          "正在通过微软商店安装 Apple Devices…", failed)
 
     def _target(self):
         target = self.device_combo.currentData()
@@ -1285,6 +1291,7 @@ class MainWindow(QMainWindow):
             self.route_editor.addItem("已断开的设备", self._route_scope)
             self.route_editor.setCurrentIndex(self.route_editor.count() - 1)
         self.route_editor.blockSignals(False)
+        self.route_editor.setToolTip(self.route_editor.currentText())
 
     def _switch_route_editor(self, _index):
         scope = self.route_editor.currentData()
@@ -1406,6 +1413,7 @@ class MainWindow(QMainWindow):
         if error:
             self._run_errors.append(error)
         if self.runners:
+            self._update_action_state()
             if self._route_scope is None or target == self._route_scope:
                 self.draw_map(False)
             return
@@ -1443,7 +1451,14 @@ class MainWindow(QMainWindow):
         self.place_route_button.setEnabled(has_place and not self.text_pending and len(self.points) < 10_000)
         self.undo_button.setEnabled(not self.text_pending and bool(self.points))
         self.clear_route_button.setEnabled(not self.text_pending and bool(self.points))
+        self.fit_button.setEnabled(bool(self.points))
         self.apply_button.setEnabled(self.text_pending)
+        self.point_count.setText(f"{len(self.points)} 个路径点")
+        self._update_map_hint()
+        if self.runners:
+            self.run_state.setText("正在停止…" if self._stopping else f"{len(self.runners)} 台设备模拟中")
+        else:
+            self.run_state.setText("待开始" if has_device else "等待设备")
 
     def _device_task(self, fn, done, busy_text, on_error=None):
         self._device_busy = True
@@ -1492,6 +1507,7 @@ class MainWindow(QMainWindow):
             self.results.addItem(place["name"] + " · " + place["subtitle"][:70])
         if places:
             self.results.setCurrentRow(0)
+        self.search_results.setVisible(bool(places))
         self.status.setText(f"找到 {len(places)} 个地点。" if places else "没有找到匹配地点。")
 
     def select_place(self, index):
@@ -1531,7 +1547,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         listing = QListWidget()
         listing.addItems(self.settings.get("history", []))
-        listing.itemDoubleClicked.connect(lambda item: (self.search_input.setText(item.text()), dialog.accept(), self.search()))
+        listing.itemActivated.connect(lambda item: (self.search_input.setText(item.text()), dialog.accept(), self.search()))
         layout.addWidget(listing)
         self._button("清除历史", lambda: (self.settings.update(history=[]), self._write_json(SETTINGS, self.settings), listing.clear()), layout)
         dialog.exec()
@@ -1540,28 +1556,36 @@ class MainWindow(QMainWindow):
         dialog = QDialog(self)
         dialog.setWindowTitle("设置")
         layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(14, 14, 14, 14)
+        dialog.setMinimumWidth(360)
+        general = self._card("启动与外观", layout)
         restore = QCheckBox("启动时恢复上次路线")
         restore.setChecked(self.settings.get("restore", True))
         auto = QCheckBox("启动时自动刷新设备")
         auto.setChecked(self.settings.get("auto_refresh", True))
-        layout.addWidget(restore)
-        layout.addWidget(auto)
+        general.addWidget(restore)
+        general.addWidget(auto)
         appearance = QComboBox()
         for title, key in (("跟随系统", "system"), ("浅色", "light"), ("深色", "dark")):
             appearance.addItem(title, key)
         appearance.setCurrentIndex(max(0, appearance.findData(self.settings.get("appearance", "system"))))
         appearance.currentIndexChanged.connect(lambda: self._set_appearance(appearance.currentData()))
-        layout.addWidget(QLabel("外观"))
-        layout.addWidget(appearance)
+        appearance_form = QFormLayout()
+        appearance_form.addRow("外观", appearance)
+        general.addLayout(appearance_form)
+        update = self._card("软件更新", layout)
         self.update_settings = UpdateSettings(current_version(), lambda: self.check_for_updates(manual=True),
                                               self._ignore_update)
-        layout.addWidget(self.update_settings)
+        update.addWidget(self.update_settings)
         self._refresh_update_settings()
         if expand_update:
             self.update_settings.toggle.setChecked(True)
-        self._button("清除搜索历史", lambda: self.settings.update(history=[]), layout)
-        self._button("清除路线记忆", self._clear_draft, layout)
-        self._button("完成", dialog.accept, layout)
+        actions = QHBoxLayout()
+        self._button("清除搜索历史", lambda: self.settings.update(history=[]), actions)
+        self._button("清除路线记忆", self._clear_draft, actions)
+        actions.addStretch()
+        self._button("完成", dialog.accept, actions).setObjectName("primaryButton")
+        layout.addLayout(actions)
         dialog.exec()
         self.update_settings = None
         self.settings.update(restore=restore.isChecked(), auto_refresh=auto.isChecked())
@@ -1699,6 +1723,7 @@ class MainWindow(QMainWindow):
 def main():
     migrate_legacy_data()
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")
     resource_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
     app.setWindowIcon(QIcon(str(resource_root / "assets" / "app-icon.png")))
     window = MainWindow()

@@ -1,25 +1,79 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>__LEAFLET_CSS__</style>
-<style>html,body,#map{height:100%;margin:0;background:#edf2f4}#notice{position:absolute;z-index:1000;bottom:12px;left:12px;background:rgba(255,255,255,.95);color:#1c2938;padding:8px 11px;font:12px sans-serif;border:1px solid #dce5eb;border-radius:8px;box-shadow:0 2px 9px #233f4d18}body.dark,#map.dark{background:#151b24}body.dark .leaflet-tile{filter:brightness(.7) invert(1) hue-rotate(180deg)}body.dark #notice{background:rgba(36,45,57,.96);color:#e3eaf0;border-color:#3b4a59}body.dark .leaflet-control-attribution{background:#242d39;color:#e3eaf0}body.dark .leaflet-control-attribution a{color:#9adbd2}</style>
-</head><body><div id="map"></div><div id="notice">© OpenStreetMap contributors</div>
+<style>
+html, body, #map { height: 100%; margin: 0; }
+body {
+  --canvas: #ebe6de; --surface: #fffdfa; --line: #ded8ce;
+  --text: #282521; --accent: #8a4b18; --hover: #f4e7d4; --route: #944d14;
+}
+body.dark {
+  --canvas: #23201d; --surface: #272523; --line: #49423b;
+  --text: #f5f0e9; --accent: #efbb73; --hover: #403326; --route: #ffca82;
+}
+#map { background: var(--canvas); }
+.leaflet-tile { filter: saturate(.5); }
+body.dark .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(.8) saturate(.35); }
+.route-path { stroke: var(--route); }
+#notice, .leaflet-container .leaflet-control-attribution {
+  color: var(--text); background: var(--surface);
+}
+#notice {
+  position: absolute; z-index: 1000; left: 12px; bottom: 28px;
+  max-width: calc(100% - 24px); box-sizing: border-box;
+  padding: 8px 11px; border: 1px solid var(--line); border-radius: 7px;
+  font: 12px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  box-shadow: 0 2px 12px #28252126; pointer-events: none;
+}
+.leaflet-container .leaflet-bar {
+  border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 2px 12px #28252126;
+}
+.leaflet-container .leaflet-bar a {
+  background: var(--surface); color: var(--text); border-color: var(--line);
+}
+.leaflet-container .leaflet-bar a:hover { background: var(--hover); }
+.leaflet-container .leaflet-bar a:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.leaflet-container .leaflet-bar a.leaflet-disabled { opacity: .6; }
+</style>
+</head><body><div id="map"></div><div id="notice" role="status" hidden></div>
 <script>__QWEBCHANNEL_JS__</script>
 <script>__LEAFLET_JS__</script>
 <script>
 let map, routeLayer, pointLayer, singleLayer, searchLayer, bridge, routePolyline;
-let activeDrag=null, suppressClickUntil=0, tileFailed=false;
+let activeDrag=null, suppressClickUntil=0;
+const routeStyle={className:'route-path', weight:4};
 const notice=document.getElementById('notice');
+let bridgeMessage='', tileMessage='';
+function updateNotice() {
+  const message=bridgeMessage || tileMessage;
+  notice.textContent=message;
+  notice.hidden=!message;
+}
 if (typeof QWebChannel === 'function' && window.qt && qt.webChannelTransport) {
   new QWebChannel(qt.webChannelTransport, channel => { bridge = channel.objects.bridge; });
 } else {
-  notice.textContent='地图选点功能未就绪，请重新打开程序。';
+  bridgeMessage='地图选点功能未就绪，请重新打开程序。';
+  updateNotice();
 }
 function init() {
-  if (!window.L) {notice.textContent='地图组件加载失败，请重新安装程序。';return;}
+  if (!window.L) {
+    bridgeMessage='地图组件加载失败，请重新安装程序。';
+    updateNotice();
+    return;
+  }
   map=L.map('map').setView([39.9042,116.4074],14);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19,attribution:'© OpenStreetMap contributors'})
-    .on('tileerror', () => { tileFailed=true; notice.textContent='地图加载失败：本软件接入境外 OpenStreetMap 地图服务，中国大陆暂不可用。'; })
-    .on('tileload', () => { if (!tileFailed) notice.textContent='© OpenStreetMap contributors'; })
+  map.attributionControl.setPrefix(false);
+  let failedTiles=0;
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom:19, attribution:'© OpenStreetMap contributors'
+  })
+    .on('loading', () => { failedTiles=0; })
+    .on('tileerror', () => { failedTiles++; })
+    .on('load', () => {
+      tileMessage=failedTiles ? '未能加载部分或全部底图，请检查网络是否可访问 OpenStreetMap。' : '';
+      updateNotice();
+    })
     .addTo(map);
   routeLayer=L.layerGroup().addTo(map);pointLayer=L.layerGroup().addTo(map);
   map.on('click', e => {if(bridge&&Date.now()>suppressClickUntil) bridge.mapClicked(e.latlng.lat,e.latlng.lng);});
@@ -48,18 +102,18 @@ function updatePreview(preview) {
   if(!map || activeDrag || preview.length<2)return;
   const path=preview.map(p=>[p.latitude,p.longitude]);
   if(routePolyline)routePolyline.setLatLngs(path);
-  else routePolyline=L.polyline(path,{color:'#0d9488',weight:4}).addTo(routeLayer);
+  else routePolyline=L.polyline(path,routeStyle).addTo(routeLayer);
 }
 function draw(points, preview, single, search, fit, editable) {
   if(!map)return;
   if(activeDrag){activeDrag=null;map.dragging.enable();}
   pointLayer.clearLayers();routeLayer.clearLayers();
   const path=(preview&&preview.length?preview:points).map(p=>[p.latitude,p.longitude]);
-  routePolyline=path.length>1?L.polyline(path,{color:'#0d9488',weight:4}).addTo(routeLayer):null;
+  routePolyline=path.length>1?L.polyline(path,routeStyle).addTo(routeLayer):null;
   const pointRenderer=points.length>500?L.canvas():undefined;
   points.forEach((p,i)=>{
     const marker=L.circleMarker([p.latitude,p.longitude],{
-      radius:editable?7:5,color:'#0d9488',fillOpacity:.9,renderer:pointRenderer
+      radius:editable?7:5,color:'#fff0dc',fillColor:'#99541e',weight:2,fillOpacity:1,renderer:pointRenderer
     }).bindTooltip(String(i+1)).addTo(pointLayer);
     if(editable)marker.on('mousedown',e=>{
       L.DomEvent.stop(e.originalEvent);
@@ -70,11 +124,11 @@ function draw(points, preview, single, search, fit, editable) {
   });
   if(singleLayer)map.removeLayer(singleLayer);if(searchLayer)map.removeLayer(searchLayer);
   if(single)singleLayer=L.circleMarker([single.latitude,single.longitude],{radius:8,color:'#9333ea'}).bindTooltip('单点定位').addTo(map);
-  if(search)searchLayer=L.circleMarker([search.latitude,search.longitude],{radius:7,color:'#d97706',fillOpacity:.9}).addTo(map);
+  if(search)searchLayer=L.circleMarker([search.latitude,search.longitude],{radius:7,color:'#4165ab',fillOpacity:.9}).addTo(map);
   if(fit&&points.length)map.fitBounds(L.latLngBounds(points.map(p=>[p.latitude,p.longitude])).pad(.2),{maxZoom:16});
 }
 function focus(lat,lon){if(map)map.setView([lat,lon],16)}
-function setTheme(dark){document.body.classList.toggle('dark',dark);document.getElementById('map').classList.toggle('dark',dark)}
+function setTheme(dark){document.body.classList.toggle('dark',dark)}
 init();
 </script></body></html>
 

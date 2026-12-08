@@ -1,0 +1,4 @@
+.build/
+DerivedData/
+Vendor/
+xcuserdata/

@@ -13,9 +13,11 @@ jobs:
       - run: python scripts/check_versions.py
   mac:
     needs: version
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Select Xcode 26.2
+        run: sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
       - name: Test Mac application
         working-directory: mac
         run: swift test

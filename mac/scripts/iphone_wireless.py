@@ -9,9 +9,21 @@ from contextlib import asynccontextmanager
 from unittest.mock import patch
 
 from pymobiledevice3 import bonjour
-from pymobiledevice3.exceptions import ConnectionTerminatedError, InvalidServiceError, RemotePairingCompletedError
+from pymobiledevice3.common import get_home_folder
+from pymobiledevice3.exceptions import (
+    ConnectionFailedToUsbmuxdError,
+    ConnectionTerminatedError,
+    InvalidServiceError,
+    RemotePairingCompletedError,
+)
 from pymobiledevice3.lockdown import create_using_tcp, create_using_usbmux
-from pymobiledevice3.pair_records import iter_remote_paired_identifiers, iter_remote_pair_records_by_identifier
+from pymobiledevice3.pair_records import (
+    get_itunes_pairing_record,
+    get_local_pairing_record,
+    get_preferred_pair_record,
+    iter_remote_paired_identifiers,
+    iter_remote_pair_records_by_identifier,
+)
 from pymobiledevice3.remote import userspace_tunnel
 from pymobiledevice3.remote.native_tunnel import NativeRemotedTunnel
 from pymobiledevice3.remote.tunnel_service import (
@@ -26,47 +38,73 @@ from pymobiledevice3.services.amfi import AmfiService
 from pymobiledevice3.usbmux import list_devices
 
 
-async def device_inventory():
-    """Discover devices and reveal Developer Mode on trusted USB phones."""
-    mux_devices = await list_devices()
-    found = {device.serial for device in mux_devices}
-    transports = {device.serial: ("USB" if device.is_usb else "Wi-Fi")
-                  for device in mux_devices}
-    for device in mux_devices:
-        if device.is_usb:
-            transports[device.serial] = "USB"
-    developer_mode_required = []
-    for device in mux_devices:
-        if not device.is_usb:
-            continue
+def _remote_pair_keys(expected_udid=None):
+    return {
+        udid: record[PEER_ALT_IRK_KEY]
+        for udid, _, record in iter_remote_pair_records_by_identifier()
+        if PEER_ALT_IRK_KEY in record and (expected_udid is None or udid == expected_udid)
+    }
+
+
+async def _discover_paired_wifi():
+    keys = _remote_pair_keys()
+    if not keys:
+        return set()
+
+    # Listing only needs the authenticated advertisement. Open the tunnel on use.
+    return {
+        udid for answer in await bonjour.browse_remotepairing(timeout=2)
+        if (udid := _match_remote_pair_record(answer, keys))
+    }
+
+
+async def _usb_developer_mode_required(udid):
+    lockdown = await create_using_usbmux(serial=udid, connection_type="USB", autopair=False)
+    try:
+        if await lockdown.get_developer_mode_status():
+            return False
         try:
-            lockdown = await create_using_usbmux(
-                serial=device.serial, connection_type="USB", autopair=False
-            )
-            try:
-                if not await lockdown.get_developer_mode_status():
-                    developer_mode_required.append(device.serial)
-                    await AmfiService(lockdown).reveal_developer_mode_option_in_ui()
-            finally:
-                await lockdown.close()
+            await asyncio.wait_for(AmfiService(lockdown).reveal_developer_mode_option_in_ui(), 1)
         except Exception:
-            # An untrusted or locked device must still remain visible in the list.
-            continue
-    try:
-        services = await get_remote_pairing_tunnel_services(bonjour_timeout=2)
-    except Exception:
-        # Bonjour can be blocked while an attached USB device still works.
-        if not found:
-            raise
-        services = []
-    try:
-        for service in services:
-            found.add(service.remote_identifier)
-            transports.setdefault(service.remote_identifier, "Wi-Fi")
+            pass
+        return True
     finally:
-        for service in services:
-            await service.close()
-    return {"devices": sorted(found), "transports": transports,
+        await lockdown.close()
+
+
+async def _discover_usbmux():
+    mux_devices = await asyncio.wait_for(list_devices(), 3)
+    usb_devices = {device.serial for device in mux_devices if device.is_usb}
+    transports = {device.serial: "Wi-Fi" for device in mux_devices}
+    transports.update(dict.fromkeys(usb_devices, "USB"))
+    usb_devices = sorted(usb_devices)
+    modes = await asyncio.gather(
+        *(asyncio.wait_for(_usb_developer_mode_required(udid), 3) for udid in usb_devices),
+        return_exceptions=True,
+    )
+    return transports, [udid for udid, needs_mode in zip(usb_devices, modes) if needs_mode is True]
+
+
+async def device_inventory():
+    """Find USB and paired Wi-Fi devices independently."""
+    mux, wifi = await asyncio.gather(_discover_usbmux(), _discover_paired_wifi(), return_exceptions=True)
+    if isinstance(mux, BaseException):
+        if isinstance(wifi, BaseException) or not wifi:
+            if isinstance(mux, asyncio.TimeoutError):
+                raise RuntimeError("读取 iPhone USB 设备超时。") from mux
+            raise mux
+        transports, developer_mode_required = {}, []
+    else:
+        transports, developer_mode_required = mux
+
+    if isinstance(wifi, BaseException):
+        if not transports:
+            raise wifi
+    else:
+        for udid in wifi:
+            transports.setdefault(udid, "Wi-Fi")
+
+    return {"devices": sorted(transports), "transports": transports,
             "developerModeRequired": developer_mode_required}
 
 
@@ -106,7 +144,7 @@ def _query_wifi_service(address):
     service = bonjour.REMOTEPAIRING_SERVICE_NAME
     instance = None
     records = {}
-    deadline = time.monotonic() + 4
+    deadline = time.monotonic() + 2
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.connect((address, bonjour.MDNS_PORT))
 
@@ -152,14 +190,46 @@ def _query_wifi_service(address):
     return None
 
 
+async def _browse_wifi_service(address, keys):
+    answers = bonjour.iter_browse_remotepairing(timeout=2)
+    try:
+        async for answer in answers:
+            if any(endpoint.ip == address for endpoint in answer.addresses):
+                if identifier := _match_remote_pair_record(answer, keys):
+                    return answer, identifier
+    finally:
+        await answers.aclose()
+    return None, None
+
+
+async def _lockdown_pair_record(identifier):
+    cache = get_home_folder()
+    try:
+        return await get_preferred_pair_record(identifier, cache)
+    except ConnectionFailedToUsbmuxdError:
+        return get_itunes_pairing_record(identifier) or get_local_pairing_record(identifier, cache)
+
+
 async def _ip_provider(address, expected_udid):
-    answer = await asyncio.to_thread(_query_wifi_service, address)
+    keys = _remote_pair_keys(expected_udid)
+    answer, identifier = None, None
+    if keys:
+        try:
+            answer = await asyncio.to_thread(_query_wifi_service, address)
+        except OSError:
+            # Windows can report an ICMP port failure on send as well as recv.
+            pass
+        if answer is not None:
+            identifier = _match_remote_pair_record(answer, keys)
+            if not identifier:
+                raise RuntimeError("手机已响应，但无线配对记录不匹配。请通过 USB 选中这台 iPhone 并重新开启无线连接。")
+        else:
+            try:
+                answer, identifier = await _browse_wifi_service(address, keys)
+            except OSError:
+                pass
+
     if answer is not None:
-        keys = {udid: record[PEER_ALT_IRK_KEY] for udid, _, record in iter_remote_pair_records_by_identifier()
-                if PEER_ALT_IRK_KEY in record and (not expected_udid or udid == expected_udid)}
-        identifier = _match_remote_pair_record(answer, keys)
-        if not identifier:
-            raise RuntimeError("手机已响应，但无线配对记录不匹配。请通过 USB 选中这台 iPhone 并重新开启无线连接。")
         try:
             provider = await create_core_device_tunnel_service_using_remotepairing(
                 identifier, address, answer.port, autopair=False)
@@ -167,12 +237,15 @@ async def _ip_provider(address, expected_udid):
             raise RuntimeError(f"手机已公布无线配对端口 {answer.port}，但配对握手中断。请保持 iPhone 解锁后重试。") from exc
         return provider, None
 
-    # Some networks also filter unicast UDP/5353. Retain the lockdown route
-    # for phones that expose CoreDeviceProxy through that transport.
+    # TcpLockdownClient uses the hostname as its identifier. Load the trusted
+    # USB pair record by UDID before opening lockdown at the IP address.
     identifiers = [expected_udid] if expected_udid else list(iter_remote_paired_identifiers())
     for identifier in identifiers:
+        record = await _lockdown_pair_record(identifier)
+        if record is None:
+            continue
         try:
-            lockdown = await create_using_tcp(address, identifier=identifier, autopair=False)
+            lockdown = await create_using_tcp(address, identifier=identifier, pair_record=record, autopair=False)
         except ConnectionTerminatedError as exc:
             raise RuntimeError("未收到无线开发者服务公告，备用端口 62078 的配对握手也被关闭。请换用私人热点后刷新设备。") from exc
         if not lockdown.paired or lockdown.udid != identifier:

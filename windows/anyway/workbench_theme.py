@@ -28,22 +28,18 @@ STYLESHEET = Template("""
         font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
         font-size: 13px;
     }
-    QMainWindow, #centralRoot, QDialog { background: $window; }
+    QMainWindow, #centralRoot, #sidebar, QDialog { background: $window; }
     QLabel#appTitle { font-size: 24px; font-weight: 700; }
-    QLabel#appSubtitle, QLabel#mutedLabel, QLabel#noticeLabel { color: $muted; font-size: 12px; }
-    QLabel#sectionTitle { font-size: 15px; font-weight: 700; }
-    QWidget#mapCard, QWidget#sectionCard, QWidget#inspector {
+    QLabel#appSubtitle, QLabel#noticeLabel { color: $muted; font-size: 12px; }
+    QGroupBox {
         background: $surface; border: 1px solid $line; border-radius: 12px;
+        margin-top: 12px; padding: 12px 8px 8px; font-weight: 600;
     }
-    QWidget#workspacePage { background: $window; }
-    QWidget#simulationDock { border-top: 1px solid $line; background: $surface;
-                             border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+    QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 5px; color: $text; }
     QWidget#updateBanner, QLabel#statusLabel {
         background: $tint; border: 1px solid $line; border-radius: 9px;
     }
     QLabel#statusLabel { padding: 7px 11px; }
-    QLabel#pointCount { color: $accent; background: $tint; border-radius: 11px;
-                        padding: 4px 9px; font-weight: 600; }
 
     QLineEdit, QTextEdit, QComboBox, QSpinBox, QDoubleSpinBox, QListWidget {
         background: $inset; border: 1px solid $control; border-radius: 7px;
@@ -117,7 +113,7 @@ STYLESHEET = Template("""
     QScrollArea { border: 0; background: $window; }
     QSplitter::handle { background: transparent; }
     QSplitter::handle:hover, QSplitter::handle:pressed { background: $line; }
-    QTabWidget#workspaceTabs::pane { border: 0; border-top: 1px solid $line; }
+    QTabWidget::pane { border: 1px solid $line; }
     QTabBar::tab {
         color: $muted; background: $surface; padding: 7px 10px;
         border: 1px solid transparent; border-bottom: 2px solid transparent;
@@ -125,7 +121,6 @@ STYLESHEET = Template("""
     QTabBar::tab:selected { color: $accent; font-weight: 700; border-bottom-color: $accent; }
     QTabBar::tab:!selected:hover { background: $hover; color: $text; }
     QTabBar::tab:focus { border-color: $focus; }
-    #workspaceTabs QTabBar::tab { padding: 9px 12px; }
     QScrollBar:vertical { background: $window; width: 9px; margin: 3px 1px; }
     QScrollBar::handle:vertical { background: $control; border-radius: 3px; min-height: 26px; }
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }

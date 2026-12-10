@@ -95,12 +95,14 @@ enum Simctl {
 }
 
 enum DeviceBackend {
-    static func availableDevices() throws -> [LocationDevice] {
-        let simulators = ((try? Simctl.bootedDevices()) ?? []).map {
+    static func availableDevices() async throws -> [LocationDevice] {
+        async let booted = try? Simctl.bootedDevices()
+        async let phones = Result { try PhoneBridge.connectedDevices() }
+        async let androidDevices = Result { try AndroidBridge.connectedDevices() }
+        let (simulatorDevices, iphones, androids) = await (booted, phones, androidDevices)
+        let simulators = (simulatorDevices ?? []).map {
             LocationDevice(name: "\($0.name) · 模拟器", udid: $0.udid, kind: .simulator)
         }
-        let iphones = Result { try PhoneBridge.connectedDevices() }
-        let androids = Result { try AndroidBridge.connectedDevices() }
         let found = simulators + ((try? iphones.get()) ?? [])
             + ((try? androids.get()) ?? [])
         if found.isEmpty {
@@ -160,6 +162,7 @@ final class SimulatorController: ObservableObject {
 
     private var runningTask: Task<Void, Never>?
     private var liveConfigurations: [String: RouteConfiguration] = [:]
+    private var refreshIPChoices: Set<String> = []
     private let tickSeconds = 0.5
 
     var selectedDevices: [LocationDevice] {
@@ -227,6 +230,7 @@ final class SimulatorController: ObservableObject {
                 let device = try await Task.detached { try PhoneBridge.checkIP(address, expectedUDID: expectedUDID) }.value
                 recentIPs = RecentIPConnection.recording(address: address, udid: device.udid, in: recentIPs)
                 RecentIPConnection.save(recentIPs, to: defaults)
+                if isRefreshing { refreshIPChoices.insert(device.id) }
                 devices.removeAll { $0.id == device.id }
                 devices.append(device)
                 selectedDeviceIDs.insert(device.id)
@@ -241,14 +245,16 @@ final class SimulatorController: ObservableObject {
     func refresh() {
         guard !isBusy, !isRefreshing else { return }
         isRefreshing = true
+        refreshIPChoices.removeAll()
         Task {
             defer { isRefreshing = false }
             do {
-                var found = try await Task.detached { try DeviceBackend.availableDevices() }.value
+                var found = try await DeviceBackend.availableDevices()
                 guard !isBusy else { return }
-                // Keep IP devices selected by the user unless they are now connected by USB.
+                // Preserve IP choices made during this refresh if both transports are available.
                 let direct = devices.filter { device in
-                    device.address != nil && !found.contains { $0.id == device.id && $0.isUSB }
+                    device.address != nil && (refreshIPChoices.contains(device.id)
+                        || !found.contains { $0.id == device.id && $0.isUSB })
                 }
                 found.removeAll { item in direct.contains { $0.id == item.id } }
                 found += direct

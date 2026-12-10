@@ -13,6 +13,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: anyway-release
+  cancel-in-progress: false
+
 jobs:
   mac:
     runs-on: macos-15
@@ -131,15 +135,48 @@ jobs:
 
   ios:
     runs-on: macos-15
+    outputs:
+      reused: ${{ steps.existing.outputs.reused }}
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 26.2
-        run: sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
+        with:
+          fetch-depth: 0
       - name: Verify product version
         run: python3 scripts/check_versions.py
+      - name: Reuse the published IPA for a same-version desktop update
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(cat VERSION)"
+          tag="refs/tags/v$version"
+          if ! git rev-parse --verify --quiet "$tag^{commit}" >/dev/null; then
+            exit 0
+          fi
+          if ! git diff --quiet "$tag" HEAD -- ios VERSION \
+            mac/Sources/AnyWay/{LiveRoute,LocalPreferences,MotionProfile,PlaceSearchController,ReleaseNotes,Route,RouteConfiguration,TrackTemplate,UpdateChecker}.swift; then
+            exit 0
+          fi
+          ios_notes='import json, sys; print(json.dumps(json.load(sys.stdin).get("ios"), sort_keys=True))'
+          if [ "$(git show "$tag:RELEASE_NOTES.json" | python3 -c "$ios_notes")" != "$(python3 -c "$ios_notes" < RELEASE_NOTES.json)" ]; then
+            exit 0
+          fi
+          if ! gh release view "v$version" >/dev/null 2>&1; then
+            exit 0
+          fi
+          mkdir -p release/ios
+          gh release download "v$version" --dir release/ios \
+            --pattern "AnyWay-$version-iOS-unsigned.ipa" --pattern "AnyWay-$version-iOS-SHA256SUMS.txt"
+          (cd release/ios && shasum -a 256 -c "AnyWay-$version-iOS-SHA256SUMS.txt")
+          echo "reused=true" >> "$GITHUB_OUTPUT"
+      - name: Select Xcode 26.2
+        if: steps.existing.outputs.reused != 'true'
+        run: sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
       - name: Build unsigned iOS app
+        if: steps.existing.outputs.reused != 'true'
         run: bash ios/scripts/build.sh device
       - name: Name iOS assets
+        if: steps.existing.outputs.reused != 'true'
         run: |
           version="$(cat VERSION)"
           mkdir -p release/ios
@@ -156,6 +193,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: mac-package
@@ -171,6 +210,7 @@ jobs:
       - name: Publish both platforms under one tag
         env:
           GH_TOKEN: ${{ github.token }}
+          REUSED_IOS: ${{ needs.ios.outputs.reused }}
         run: |
           test -f "release-assets/AnyWay-$(cat VERSION)-macOS-arm64.pkg"
           test -f "release-assets/AnyWay-$(cat VERSION)-Windows-Setup.exe"
@@ -179,11 +219,47 @@ jobs:
           test -f "release-assets/AnyWay-$(cat VERSION)-iOS-unsigned.ipa"
           tag="v$(cat VERSION)"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" release-assets/* --clobber
+            ref="refs/tags/$tag"
+            previous="$(git rev-parse "$ref")"
+            git merge-base --is-ancestor "$ref^{commit}" "$GITHUB_SHA"
+            assets=(release-assets/*)
+            if [ "$REUSED_IOS" = true ]; then
+              assets=(release-assets/*-macOS-* release-assets/*-Windows-*)
+            fi
+
+            # Keep the current same-version companions when their source is unchanged.
+            version="$(cat VERSION)"
+            previous_assets="$(mktemp -d)"
+            trap 'rm -rf "$previous_assets"' EXIT
+            for platform in macOS Windows; do
+              if [ "$platform" = macOS ]; then
+                android_source="mac/android"
+                installer="AnyWay-$version-macOS-arm64.pkg"
+              else
+                android_source="windows/android-companion"
+                installer="AnyWay-$version-Windows-Setup.exe"
+              fi
+              if ! git diff --quiet "$ref" "$GITHUB_SHA" -- VERSION "$android_source"; then
+                continue
+              fi
+              apk="AnyWay-$version-$platform-Android.apk"
+              sums="AnyWay-$version-$platform-SHA256SUMS.txt"
+              gh release download "$tag" --dir "$previous_assets" --pattern "$apk" --pattern "$sums"
+              (cd "$previous_assets" && awk -v file="$apk" '{sub(/\r$/, "")} $2 == file' "$sums" | sha256sum -c -)
+              cp "$previous_assets/$apk" "release-assets/$apk"
+              (cd release-assets && sha256sum "$apk" "$installer" > "$sums")
+              kept=()
+              for asset in "${assets[@]}"; do
+                if [ "$asset" != "release-assets/$apk" ]; then
+                  kept+=("$asset")
+                fi
+              done
+              assets=("${kept[@]}")
+            done
+            gh release upload "$tag" "${assets[@]}" --clobber
             gh release edit "$tag" --target "$GITHUB_SHA" \
               --title "AnyWay $(cat VERSION)" --notes-file windows/RELEASE-NOTES.md
-            git tag -f "$tag" "$GITHUB_SHA"
-            git push --force origin "refs/tags/$tag"
+            git push "--force-with-lease=$ref:$previous" origin "$GITHUB_SHA:$ref"
           else
             gh release create "$tag" release-assets/* \
               --target "$GITHUB_SHA" \

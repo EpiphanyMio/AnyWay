@@ -73,8 +73,26 @@ async def _usb_developer_mode_required(udid):
         await lockdown.close()
 
 
+async def _wait_for_usb():
+    # Apple may publish a network record before the USB interface is ready.
+    devices = []
+    for attempt in range(3):
+        if attempt:
+            await asyncio.sleep(0.45 * attempt)
+        try:
+            current = await asyncio.wait_for(list_devices(), 2)
+        except (OSError, ConnectionFailedToUsbmuxdError, asyncio.TimeoutError):
+            if attempt == 2 and not devices:
+                raise
+            continue
+        if any(device.is_usb for device in current):
+            return current
+        devices = current
+    return devices
+
+
 async def _discover_usbmux():
-    mux_devices = await asyncio.wait_for(list_devices(), 3)
+    mux_devices = await _wait_for_usb()
     usb_devices = {device.serial for device in mux_devices if device.is_usb}
     transports = {device.serial: "Wi-Fi" for device in mux_devices}
     transports.update(dict.fromkeys(usb_devices, "USB"))
@@ -88,7 +106,9 @@ async def _discover_usbmux():
 
 async def device_inventory():
     """Find USB and paired Wi-Fi devices independently."""
-    mux, wifi = await asyncio.gather(_discover_usbmux(), _discover_paired_wifi(), return_exceptions=True)
+    mux, wifi = await asyncio.gather(
+        _discover_usbmux(), asyncio.wait_for(_discover_paired_wifi(), 4), return_exceptions=True
+    )
     if isinstance(mux, BaseException):
         if isinstance(wifi, BaseException) or not wifi:
             if isinstance(mux, asyncio.TimeoutError):

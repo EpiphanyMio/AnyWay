@@ -12,7 +12,18 @@
     <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>LSApplicationQueriesSchemes</key><array><string>localdevvpn</string></array>
-    <key>NSBonjourServices</key><array><string>_remotepairing-pairable-host._tcp</string></array>
+    <key>NSBonjourServices</key><array>
+        <string>_remotepairing-pairable-host._tcp</string>
+        <string>_remotepairing._tcp</string>
+    </array>
+    <key>CFBundleDocumentTypes</key>
+    <array><dict>
+        <key>CFBundleTypeName</key><string>AnyWay JSON 配置</string>
+        <key>CFBundleTypeRole</key><string>Viewer</string>
+        <key>LSHandlerRank</key><string>Alternate</string>
+        <key>LSItemContentTypes</key><array><string>public.json</string></array>
+    </dict></array>
+    <key>LSSupportsOpeningDocumentsInPlace</key><true/>
     <key>NSLocalNetworkUsageDescription</key><string>允许 AnyWay 发布本机配对服务，并连接这台 iPhone 上的开发者定位服务。</string>
     <key>NSLocationWhenInUseUsageDescription</key><string>用于在切换到系统设置或其他 App 时维持正在进行的本机配对或定位模拟。</string>
     <key>UIBackgroundModes</key><array><string>location</string></array>

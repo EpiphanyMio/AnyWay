@@ -22,11 +22,12 @@ struct WorkbenchView: View {
     @State private var startupUpdate: String?
     @State private var didStart = false
     @State private var importing = false
+    @State private var readingConfiguration = false
     @State private var exporting = false
     @State private var document: ConfigurationDocument?
     @State private var headerHeight: CGFloat = 78
     @State private var controlsHeight: CGFloat = 170
-    private let accent = Color(red: 0.62, green: 0.51, blue: 0.94)
+    private let accent = Color.blue
 
     var body: some View {
         GeometryReader { screen in
@@ -75,7 +76,11 @@ struct WorkbenchView: View {
                 focus = MapFocus(points: [point])
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json], onCompletion: importConfiguration)
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data], onCompletion: importConfiguration)
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            importConfiguration(.success(url))
+        }
         .fileExporter(isPresented: $exporting, document: document, contentType: .json,
                       defaultFilename: model.configurationName) { result in
             if case .failure(let error) = result { model.message = error.localizedDescription }
@@ -138,9 +143,14 @@ struct WorkbenchView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("搜索地点")
 
+                Button { importing = true } label: {
+                    glassIcon(readingConfiguration ? "hourglass" : "square.and.arrow.down")
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.editable || readingConfiguration)
+                .accessibilityLabel("导入配置")
+
                 Menu {
-                    Button("导入配置", systemImage: "square.and.arrow.down") { importing = true }
-                        .disabled(!model.editable)
                     Button("保存配置", systemImage: "square.and.arrow.up", action: exportConfiguration)
                         .disabled(model.selected == nil && model.route.isEmpty && !model.textPending)
                     Button("设置", systemImage: "gearshape") { setup = true }
@@ -196,9 +206,9 @@ struct WorkbenchView: View {
                             .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
-                    .opacity(primaryDisabled ? 0.55 : 1)
-                    .frosted(in: .capsule, tint: primaryDisabled ? nil : accent.opacity(0.45),
-                             interactive: !primaryDisabled)
+                    .foregroundStyle(primaryDisabled ? Color.secondary : Color.white)
+                    .background(primaryDisabled ? Color(uiColor: .secondarySystemBackground) :
+                                Color(red: 0.09, green: 0.396, blue: 0.8), in: .capsule)
                     .disabled(primaryDisabled)
                     .accessibilityIdentifier("primaryAction")
 
@@ -227,14 +237,15 @@ struct WorkbenchView: View {
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 11)
                         .frame(minHeight: 44)
-                        .foregroundStyle(active ? .primary : .secondary)
-                        .background(.primary.opacity(active ? 0.12 : 0), in: .capsule)
+                        .foregroundStyle(active ? accent : Color.secondary)
+                        .background(accent.opacity(active ? 0.16 : 0), in: .capsule)
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(active ? [.isSelected] : [])
             }
         }
+        .animation(.easeInOut(duration: 0.15), value: model.mode)
         .padding(3)
         .frosted(in: .capsule)
         .disabled(!model.editable || model.phase == .route)
@@ -396,14 +407,50 @@ struct WorkbenchView: View {
         }
     }
 
+    nonisolated private static func readConfiguration(_ url: URL) throws -> RouteConfiguration {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        var read: Result<RouteConfiguration, Error>?
+        var failure: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &failure) { file in
+            read = Result { try ConfigurationCodec.decode(Data(contentsOf: file, options: .mappedIfSafe)) }
+        }
+        if let failure { throw failure }
+        guard let read else { throw CocoaError(.fileReadUnknown) }
+        return try read.get()
+    }
+
     private func importConfiguration(_ result: Result<URL, Error>) {
+        Task { await loadConfiguration(result) }
+    }
+
+    private func loadConfiguration(_ result: Result<URL, Error>) async {
         do {
             let url = try result.get()
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            let configuration = try ConfigurationCodec.decode(Data(contentsOf: url))
+            guard url.pathExtension.lowercased() == "json" else {
+                model.message = "请选择 .json 配置文件。"
+                return
+            }
+            guard !readingConfiguration else {
+                model.message = "正在读取上一个配置，请稍后重试。"
+                return
+            }
+            readingConfiguration = true
+            defer { readingConfiguration = false }
+            model.message = "正在读取配置…"
+            let configuration = try await Task.detached(priority: .userInitiated) {
+                try Self.readConfiguration(url)
+            }.value
+            guard model.editable else {
+                model.message = "模拟正在启动或停止，请稍后重新导入。"
+                return
+            }
             model.apply(configuration)
+            searchPoint = nil
+            model.message = "已导入「\(configuration.name)」，共 \(configuration.route.count) 个路径点。"
             focus = MapFocus(points: configuration.route.isEmpty ? [configuration.point] : configuration.route)
+        } catch is DecodingError {
+            model.message = "导入失败。请选择 AnyWay 导出的 JSON 配置，检查必填字段和数据格式。"
         } catch {
             model.message = "导入失败。\(error.localizedDescription)"
         }

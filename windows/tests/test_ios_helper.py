@@ -7,6 +7,18 @@ from anyway import ios
 
 
 class HelperCommandTests(unittest.TestCase):
+    def test_inventory_preserves_helper_error(self):
+        result = subprocess.CompletedProcess([], 1, stdout=json.dumps({"error": "USB 超时"}), stderr="")
+        with patch.object(ios.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "USB 超时"):
+                ios.connected_devices_with_status()
+
+    def test_inventory_rejects_invalid_response(self):
+        result = subprocess.CompletedProcess([], 0, stdout="{}", stderr="")
+        with patch.object(ios.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "设备列表"):
+                ios.connected_devices_with_status()
+
     def test_frozen_app_uses_console_helper(self):
         with patch.object(ios.sys, "frozen", True, create=True), \
              patch.object(ios.sys, "executable", "/Apps/AnyWay/AnyWay.exe"):

@@ -23,11 +23,17 @@ def connected_devices_with_status() -> tuple[list[str], list[str], dict[str, str
                    else [sys.executable, "-m", "anyway.iphone_bridge", "--list-devices"])
         result = subprocess.run(
             command,
-            capture_output=True, text=True, timeout=15, check=True,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+        if result.returncode:
+            try:
+                detail = json.loads(result.stdout).get("error")
+            except (ValueError, AttributeError):
+                detail = None
+            raise RuntimeError("无法读取 iPhone：" + (detail or "请检查 Apple 设备服务，解锁手机并信任电脑。"))
         inventory = json.loads(result.stdout)
-        devices = inventory["devices"]
+        devices = inventory.get("devices") if isinstance(inventory, dict) else None
         if not isinstance(devices, list) or not all(isinstance(d, str) for d in devices):
             raise ValueError("设备列表格式无效。")
         required = inventory.get("developerModeRequired", [])
@@ -35,10 +41,9 @@ def connected_devices_with_status() -> tuple[list[str], list[str], dict[str, str
         return (devices, required if isinstance(required, list) else [],
                 transports if isinstance(transports, dict) else {})
     except FileNotFoundError as exc:
-        raise RuntimeError("未找到 Python。请重新安装程序。") from exc
-    except subprocess.CalledProcessError as exc:
-        detail = (exc.stderr or "").strip()
-        raise RuntimeError(f"无法读取 iPhone：{detail or '请安装 Apple Mobile Device Support、解锁并信任电脑。'}") from exc
+        raise RuntimeError("未找到 iPhone 桥接程序，请重新安装 AnyWay。") from exc
+    except ValueError as exc:
+        raise RuntimeError("iPhone 桥接程序未返回有效的设备列表，请检查安装。") from exc
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError("读取 iPhone 超时，请检查 USB 或无线网络连接。") from exc
 

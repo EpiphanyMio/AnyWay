@@ -21,6 +21,48 @@ else:
 
 @unittest.skipUnless(QApplication, "PySide6 is required for device panel tests")
 class DevicePanelTests(unittest.TestCase):
+    def test_categories_preserve_route_and_point_and_filter_speed_options(self):
+        qt = QApplication.instance() or QApplication([])
+
+        class MapView(QWidget):
+            page = Mock()
+            settings = Mock()
+            loadFinished = Mock()
+            setHtml = Mock()
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "SETTINGS", Path(tmp) / "settings.json"), \
+             patch.object(app, "DRAFT", Path(tmp) / "draft.json"), patch.object(app, "QWebEngineView", MapView), \
+             patch.object(app, "QWebChannel"), patch.object(app.MainWindow, "_show_startup_notices"):
+            window = app.MainWindow()
+            try:
+                tabs = window.categories
+                self.assertEqual([tabs.tabText(i) for i in range(tabs.count())], ["设备", "单点", "路线", "参数"])
+                self.assertEqual(tabs.currentIndex(), 0)
+                window._search_done([dict(name="校园", subtitle="", point=app.Coordinate(39, 116), school=False)])
+                window.place_to_route()
+                self.assertEqual(tabs.currentIndex(), 2)
+                window.map_clicked(39.1, 116)
+                window.place_as_point()
+                self.assertEqual(tabs.currentIndex(), 1)
+                window.map_clicked(39.2, 116)
+                tabs.setCurrentIndex(3)
+                self.assertTrue(window.interval.isHidden())
+                window.dynamic.setChecked(True)
+                self.assertFalse(window.preset.isHidden())
+                window.dynamic_mode.setCurrentIndex(1)
+                self.assertFalse(window.interval.isHidden())
+                self.assertTrue(window.preset.isHidden())
+                window.interval.setValue(1.5)
+                tabs.setCurrentIndex(0)
+                tabs.setCurrentIndex(2)
+                self.assertEqual(window.category_pages.currentIndex(), 2)
+                self.assertEqual(window.interval.value(), 1.5)
+                self.assertEqual(window.latitude.text(), "39.2")
+                self.assertEqual(len(window.points), 2)
+            finally:
+                window.close()
+                qt.processEvents()
+
     def test_history_reconnect_uses_saved_identity_and_device_rename_survives_refresh(self):
         qt = QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, "SETTINGS", Path(tmp) / "settings.json"), \
@@ -119,6 +161,7 @@ class DevicePanelTests(unittest.TestCase):
                 wait_for(lambda: window.device_combo.currentData() == ("android", "ANDROID"))
                 self.assertTrue(window._refreshing)
                 self.assertFalse(window.refresh_button.isEnabled())
+                self.assertEqual(window.refresh_button.text(), "刷新中…")
                 self.assertTrue(window.ip_button.isEnabled())
 
                 window.iphone_ip.setText("192.0.2.1")
@@ -131,6 +174,19 @@ class DevicePanelTests(unittest.TestCase):
                 self.assertIn("192.0.2.1", window.device_combo.currentText())
                 self.assertEqual(window.direct_iphone_addresses, {"PHONE": "192.0.2.1"})
                 self.assertTrue(window.refresh_button.isEnabled())
+                self.assertEqual(window.refresh_button.text(), "刷新设备")
+                self.assertTrue(window.search_results.isHidden())
+                place = dict(name="校园", subtitle="运动场", point=app.Coordinate(39, 116), school=False)
+                window._search_done([place])
+                self.assertFalse(window.search_results.isHidden())
+                window.results_toggle.click()
+                self.assertTrue(window.search_results.isHidden())
+                window.results_toggle.click()
+                self.assertFalse(window.search_results.isHidden())
+                self.assertEqual(window.selected_place, place)
+                window._search_done([])
+                self.assertTrue(window.search_results.isHidden())
+                self.assertTrue(window.results_toggle.isHidden())
 
                 def slow_ip_check(address, expected):
                     release_ip_check.wait(5)

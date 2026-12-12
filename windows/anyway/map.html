@@ -4,12 +4,12 @@
 <style>
 html, body, #map { height: 100%; margin: 0; }
 body {
-  --canvas: #ebe6de; --surface: #fffdfa; --line: #ded8ce;
-  --text: #282521; --accent: #8a4b18; --hover: #f4e7d4; --route: #944d14;
+  --canvas: #e8eaed; --surface: #ffffff; --line: #dadce0;
+  --text: #202124; --accent: #1a73e8; --hover: #e8f0fe; --route: #1765cc;
 }
 body.dark {
-  --canvas: #23201d; --surface: #272523; --line: #49423b;
-  --text: #f5f0e9; --accent: #efbb73; --hover: #403326; --route: #ffca82;
+  --canvas: #282a2c; --surface: #1e1f20; --line: #444746;
+  --text: #e3e3e3; --accent: #d2e3fc; --hover: #2a3b52; --route: #8ab4f8;
 }
 #map { background: var(--canvas); }
 .leaflet-tile { filter: saturate(.5); }
@@ -23,11 +23,11 @@ body.dark .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(.8) sa
   max-width: calc(100% - 24px); box-sizing: border-box;
   padding: 8px 11px; border: 1px solid var(--line); border-radius: 7px;
   font: 12px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif;
-  box-shadow: 0 2px 12px #28252126; pointer-events: none;
+  box-shadow: 0 2px 12px #20212426; pointer-events: none;
 }
 .leaflet-container .leaflet-bar {
   border: 1px solid var(--line); border-radius: 8px;
-  box-shadow: 0 2px 12px #28252126;
+  box-shadow: 0 2px 12px #20212426;
 }
 .leaflet-container .leaflet-bar a {
   background: var(--surface); color: var(--text); border-color: var(--line);
@@ -113,7 +113,7 @@ function draw(points, preview, single, search, fit, editable) {
   const pointRenderer=points.length>500?L.canvas():undefined;
   points.forEach((p,i)=>{
     const marker=L.circleMarker([p.latitude,p.longitude],{
-      radius:editable?7:5,color:'#fff0dc',fillColor:'#99541e',weight:2,fillOpacity:1,renderer:pointRenderer
+      radius:editable?7:5,color:'#ffffff',fillColor:'#1a73e8',weight:2,fillOpacity:1,renderer:pointRenderer
     }).bindTooltip(String(i+1)).addTo(pointLayer);
     if(editable)marker.on('mousedown',e=>{
       L.DomEvent.stop(e.originalEvent);
@@ -124,7 +124,7 @@ function draw(points, preview, single, search, fit, editable) {
   });
   if(singleLayer)map.removeLayer(singleLayer);if(searchLayer)map.removeLayer(searchLayer);
   if(single)singleLayer=L.circleMarker([single.latitude,single.longitude],{radius:8,color:'#9333ea'}).bindTooltip('单点定位').addTo(map);
-  if(search)searchLayer=L.circleMarker([search.latitude,search.longitude],{radius:7,color:'#4165ab',fillOpacity:.9}).addTo(map);
+  if(search)searchLayer=L.circleMarker([search.latitude,search.longitude],{radius:7,color:'#e8710a',fillOpacity:.9}).addTo(map);
   if(fit&&points.length)map.fitBounds(L.latLngBounds(points.map(p=>[p.latitude,p.longitude])).pad(.2),{maxZoom:16});
 }
 function focus(lat,lon){if(map)map.setView([lat,lon],16)}

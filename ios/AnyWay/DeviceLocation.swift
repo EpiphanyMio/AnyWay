@@ -32,6 +32,7 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
     private var handshake: OpaquePointer?
     private var server: OpaquePointer?
     private var simulation: OpaquePointer?
+    private var pairingPort: UInt16 = 49152
 
     func set(_ point: Coordinate) async throws {
         try await perform {
@@ -58,6 +59,14 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
     }
 
     private func perform(_ operation: @escaping @Sendable () throws -> Void) async throws {
+        let needsConnection = await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: self.simulation == nil) }
+        }
+        if needsConnection && PairingRecord.exists {
+            let port = try await LocalPairingPort().resolve()
+            try Task.checkCancellation()
+            try await onDeviceQueue { self.pairingPort = port }
+        }
         do {
             try await onDeviceQueue(operation)
         } catch is DeveloperImage.DownloadRequired {
@@ -108,7 +117,7 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = in_port_t(49152).bigEndian
+        address.sin_port = pairingPort.bigEndian
         _ = inet_pton(AF_INET, "10.7.0.1", &address.sin_addr)
         try openTunnel(record: record, address: &address)
         let connection = try requireHandle(adapter, "打开本机隧道失败")
@@ -118,8 +127,19 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
                         "检查开发者定位服务失败")
         if !hasLocationService {
             try DeveloperImage.install(using: connection, services: services)
-            close()
-            try openTunnel(record: record, address: &address)
+            // A handshake is a snapshot. Refresh it until the installed service appears.
+            for delay in [0.0, 0.5, 1.0, 2.0] {
+                close()
+                Thread.sleep(forTimeInterval: delay)
+                try openTunnel(record: record, address: &address)
+                let updated = try requireHandle(handshake, "读取开发者服务失败")
+                try checkDevice(rsd_service_available(updated, "com.apple.instruments.dtservicehub", &hasLocationService),
+                                "检查开发者定位服务失败")
+                if hasLocationService { break }
+            }
+            guard hasLocationService else {
+                throw DeviceError.developerService("开发者组件已安装，定位服务尚未就绪。请解锁手机后重试。")
+            }
         }
         try checkDevice(remote_server_connect_rsd(try requireHandle(adapter, "打开本机隧道失败"),
                                                   try requireHandle(handshake, "读取开发者服务失败"), &server),
@@ -135,7 +155,7 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
                                        "AnyWay", record, nil, nil, &adapter, &handshake)
             }
         }
-        try checkDevice(error, "连接本机失败，请检查 LocalDevVPN、开发者模式和配对状态")
+        try checkDevice(error, "连接本机端口 \(pairingPort) 失败，请检查 LocalDevVPN、本地网络权限和配对状态")
     }
 
     private func close() {

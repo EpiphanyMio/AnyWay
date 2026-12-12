@@ -141,6 +141,49 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
 }
 
 #if !targetEnvironment(simulator)
+// The remote pairing port can change after a reboot. Only accept this phone's
+// advertisement; the tunnel itself always connects over LocalDevVPN.
+@MainActor
+final class LocalPairingPort: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
+    private let browser = NetServiceBrowser()
+    private var services: [NetService] = []
+    private var port: UInt16?
+
+    func resolve() async throws -> UInt16 {
+        browser.delegate = self
+        browser.searchForServices(ofType: "_remotepairing._tcp.", inDomain: "local.")
+        defer {
+            browser.stop()
+            services.forEach { $0.stop() }
+        }
+        for _ in 0..<20 {
+            if let port { return port }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return port ?? 49152
+    }
+
+    func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
+        services.append(service)
+        service.delegate = self
+        service.resolve(withTimeout: 2)
+    }
+
+    func netServiceDidResolveAddress(_ sender: NetService) {
+        guard let value = UInt16(exactly: sender.port), value > 0 else { return }
+        for data in sender.addresses ?? [] {
+            var address = sockaddr_storage()
+            guard data.count >= MemoryLayout<sockaddr>.size,
+                  data.count <= MemoryLayout<sockaddr_storage>.size else { continue }
+            _ = withUnsafeMutableBytes(of: &address) { data.copyBytes(to: $0) }
+            if PairingHost.isThisPhone(address) {
+                port = value
+                return
+            }
+        }
+    }
+}
+
 private final class PairingCallbacks: @unchecked Sendable {
     weak var owner: DevicePairing?
     let host: PairingHost

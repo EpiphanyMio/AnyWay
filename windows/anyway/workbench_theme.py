@@ -6,20 +6,20 @@ from PySide6.QtGui import QColor, QPalette
 
 
 LIGHT = {
-    "window": "#f1efeb", "surface": "#fffdfa", "inset": "#f8f6f2",
-    "text": "#282521", "muted": "#625b53", "line": "#ded8ce", "control": "#bdb4a7",
-    "accent": "#8a4b18", "accent_hover": "#743d13", "accent_pressed": "#5f3010",
-    "on_accent": "#ffffff", "tint": "#f4e7d4", "hover": "#f2ede5", "focus": "#a05e20",
-    "disabled": "#ebe7e1", "disabled_text": "#6d655b",
-    "danger": "#963a3c", "danger_hover": "#f9e6e5", "canvas": "#ebe6de",
+    "window": "#f8f9fa", "surface": "#ffffff", "inset": "#f1f3f4",
+    "text": "#202124", "muted": "#5f6368", "line": "#dadce0", "control": "#9aa0a6",
+    "accent": "#1a73e8", "accent_hover": "#1765cc", "accent_pressed": "#185abc",
+    "on_accent": "#ffffff", "tint": "#e8f0fe", "hover": "#e8f0fe", "focus": "#1765cc",
+    "disabled": "#f1f3f4", "disabled_text": "#5f6368",
+    "danger": "#c5221f", "danger_hover": "#fce8e6", "canvas": "#e8eaed",
 }
 DARK = {
-    "window": "#1c1b1a", "surface": "#272523", "inset": "#211f1d",
-    "text": "#f5f0e9", "muted": "#c8beb1", "line": "#49423b", "control": "#786e62",
-    "accent": "#efbb73", "accent_hover": "#ffd292", "accent_pressed": "#dca05a",
-    "on_accent": "#2d1c0d", "tint": "#403326", "hover": "#37312b", "focus": "#efbb73",
-    "disabled": "#322e29", "disabled_text": "#b3a89b",
-    "danger": "#ffb4b2", "danger_hover": "#543332", "canvas": "#23201d",
+    "window": "#131314", "surface": "#1e1f20", "inset": "#282a2c",
+    "text": "#e3e3e3", "muted": "#c4c7c5", "line": "#444746", "control": "#80868b",
+    "accent": "#d2e3fc", "accent_hover": "#e8f0fe", "accent_pressed": "#a8c7fa",
+    "on_accent": "#062e6f", "tint": "#2a3b52", "hover": "#303b4a", "focus": "#d2e3fc",
+    "disabled": "#303134", "disabled_text": "#9aa0a6",
+    "danger": "#f28b82", "danger_hover": "#3c1d1b", "canvas": "#282a2c",
 }
 
 STYLESHEET = Template("""
@@ -31,19 +31,18 @@ STYLESHEET = Template("""
     QMainWindow, #centralRoot, #sidebar, QDialog { background: $window; }
     QLabel#appTitle { font-size: 24px; font-weight: 700; }
     QLabel#appSubtitle, QLabel#noticeLabel { color: $muted; font-size: 12px; }
-    QGroupBox {
+    QFrame#sectionCard, QFrame#mapPanel {
         background: $surface; border: 1px solid $line; border-radius: 12px;
-        margin-top: 12px; padding: 12px 8px 8px; font-weight: 600;
     }
-    QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 5px; color: $text; }
+    QLabel#sectionTitle { font-size: 15px; font-weight: 600; }
     QWidget#updateBanner, QLabel#statusLabel {
-        background: $tint; border: 1px solid $line; border-radius: 9px;
+        background: $tint; border: none; border-radius: 8px;
     }
     QLabel#statusLabel { padding: 7px 11px; }
 
     QLineEdit, QTextEdit, QComboBox, QSpinBox, QDoubleSpinBox, QListWidget {
-        background: $inset; border: 1px solid $control; border-radius: 7px;
-        padding: 6px 8px; selection-color: $text; selection-background-color: $tint;
+        background: $inset; border: 1px solid $control; border-radius: 8px;
+        padding: 7px 10px; selection-color: $text; selection-background-color: $tint;
     }
     QComboBox, QSpinBox, QDoubleSpinBox { padding-right: 28px; }
     QComboBox::drop-down, QSpinBox::up-button, QDoubleSpinBox::up-button,
@@ -90,15 +89,15 @@ STYLESHEET = Template("""
     QMenu, QComboBox QAbstractItemView { background: $surface; border: 1px solid $control; padding: 4px; }
 
     QPushButton, QToolButton {
-        color: $text; background: $surface; border: 1px solid $control;
-        border-radius: 7px; padding: 6px 10px; font-weight: 600;
+        color: $text; background: $surface; border: 1px solid $line;
+        border-radius: 8px; padding: 7px 12px; min-height: 22px; font-weight: 500;
     }
-    QPushButton:hover, QToolButton:hover { background: $hover; }
+    QPushButton:hover, QToolButton:hover { color: $accent; background: $hover; }
     QPushButton:pressed, QToolButton:pressed, QToolButton:checked { background: $tint; }
-    QPushButton#accentButton { background: $tint; color: $accent; border-color: $line; }
+    QPushButton#accentButton { background: $tint; color: $accent; border-color: $tint; }
     QPushButton#accentButton:hover { background: $hover; border-color: $focus; }
     QPushButton#primaryButton { background: $accent; color: $on_accent; border-color: $accent; }
-    QPushButton#primaryButton:hover { background: $accent_hover; }
+    QPushButton#primaryButton:hover { color: $on_accent; background: $accent_hover; }
     QPushButton#primaryButton:pressed { background: $accent_pressed; }
     QPushButton#stopButton { color: $danger; }
     QPushButton#stopButton:hover { background: $danger_hover; }
@@ -113,12 +112,12 @@ STYLESHEET = Template("""
     QScrollArea { border: 0; background: $window; }
     QSplitter::handle { background: transparent; }
     QSplitter::handle:hover, QSplitter::handle:pressed { background: $line; }
-    QTabWidget::pane { border: 1px solid $line; }
+    QTabWidget::pane { border: none; background: $surface; }
     QTabBar::tab {
-        color: $muted; background: $surface; padding: 7px 10px;
+        color: $muted; background: $inset; padding: 8px 14px; border-radius: 8px;
         border: 1px solid transparent; border-bottom: 2px solid transparent;
     }
-    QTabBar::tab:selected { color: $accent; font-weight: 700; border-bottom-color: $accent; }
+    QTabBar::tab:selected { color: $accent; background: $tint; font-weight: 600; }
     QTabBar::tab:!selected:hover { background: $hover; color: $text; }
     QTabBar::tab:focus { border-color: $focus; }
     QScrollBar:vertical { background: $window; width: 9px; margin: 3px 1px; }

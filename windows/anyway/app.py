@@ -14,9 +14,9 @@ import time
 from PySide6.QtCore import QEvent, QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QIcon, QTextDocument
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
-    QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMenu, QToolButton,
+    QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMenu, QToolButton,
     QMainWindow, QMessageBox, QPushButton, QScrollArea, QSpinBox, QSplitter,
-    QTabWidget, QTextEdit, QVBoxLayout, QWidget)
+    QStackedWidget, QTabBar, QTabWidget, QTextEdit, QVBoxLayout, QWidget)
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -346,8 +346,15 @@ class MainWindow(QMainWindow):
         return button
 
     def _box(self, title, parent):
-        box = QGroupBox(title)
+        box = QFrame()
+        box.setObjectName("sectionCard")
+        box.setAccessibleName(title)
         layout = QVBoxLayout(box)
+        layout.setContentsMargins(14, 12, 14, 14)
+        layout.setSpacing(8)
+        heading = QLabel(title)
+        heading.setObjectName("sectionTitle")
+        layout.addWidget(heading)
         parent.addWidget(box)
         return layout
 
@@ -359,6 +366,10 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(18, 16, 18, 12)
         outer.setSpacing(12)
         toolbar = QHBoxLayout()
+        toolbar.setSpacing(10)
+        logo = QLabel()
+        logo.setPixmap(self.windowIcon().pixmap(36, 36))
+        toolbar.addWidget(logo)
         title = QLabel("AnyWay")
         title.setObjectName("appTitle")
         toolbar.addWidget(title)
@@ -369,6 +380,7 @@ class MainWindow(QMainWindow):
         self._button("设置", lambda: self.show_settings(), toolbar)
         self.import_button = self._button("导入配置", self.import_config, toolbar)
         self.save_button = self._button("保存配置", self.save_config, toolbar)
+        self.save_button.setObjectName("accentButton")
         outer.addLayout(toolbar)
         self.update_banner = QWidget()
         banner = QHBoxLayout(self.update_banner)
@@ -382,26 +394,40 @@ class MainWindow(QMainWindow):
         outer.addWidget(self.update_banner)
         splitter = QSplitter(Qt.Horizontal)
         outer.addWidget(splitter, 1)
-        left = QWidget()
+        left = QFrame()
+        left.setObjectName("mapPanel")
         left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(12, 12, 12, 12)
+        left_layout.setSpacing(10)
         search_row = QHBoxLayout()
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("搜索地点或学校，例如：北京大学")
         self.search_input.setClearButtonEnabled(True)
+        self.search_input.setMinimumHeight(38)
         self.search_input.returnPressed.connect(self.search)
         search_row.addWidget(self.search_input, 1)
+        self.results_toggle = self._button("结果", self._toggle_results, search_row)
+        self.results_toggle.hide()
         self._button("历史", self.show_history, search_row)
-        self._button("搜索", self.search, search_row)
+        self._button("搜索", self.search, search_row).setObjectName("accentButton")
         left_layout.addLayout(search_row)
+        self.search_results = QWidget()
+        result_panel = QVBoxLayout(self.search_results)
+        result_panel.setContentsMargins(0, 0, 0, 0)
+        self.search_results.hide()
+        left_layout.addWidget(self.search_results)
         self.results = QListWidget()
-        self.results.setMaximumHeight(94)
+        self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.results.model().rowsInserted.connect(
+            lambda: self.results.setFixedHeight(min(3, self.results.count()) * self.results.sizeHintForRow(0) + 10)
+        )
         self.results.currentRowChanged.connect(self.select_place)
-        left_layout.addWidget(self.results)
+        result_panel.addWidget(self.results)
         result_row = QHBoxLayout()
         self.place_point_button = self._button("设为单点", self.place_as_point, result_row)
         self.place_route_button = self._button("加入路线", self.place_to_route, result_row)
         result_row.addStretch()
-        left_layout.addLayout(result_row)
+        result_panel.addLayout(result_row)
         self.map = QWebEngineView()
         self.map.setObjectName("mapCanvas")
         self.map.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
@@ -429,22 +455,46 @@ class MainWindow(QMainWindow):
         self.fit_button = self._button("适合窗口", lambda: self.draw_map(True), map_buttons)
         left_layout.addLayout(map_buttons)
         splitter.addWidget(left)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        sidebar = QWidget()
-        sidebar.setObjectName("sidebar")
-        side = QVBoxLayout(sidebar)
-        scroll.setWidget(sidebar)
-        scroll.setMinimumWidth(360)
-        splitter.addWidget(scroll)
+        controls = QWidget()
+        controls_layout = QVBoxLayout(controls)
+        controls_layout.setContentsMargins(0, 0, 0, 0)
+        controls_layout.setSpacing(12)
+        self.categories = QTabBar()
+        self.categories.setAccessibleName("功能分类")
+        self.categories.setExpanding(True)
+        self.categories.setDrawBase(False)
+        controls_layout.addWidget(self.categories)
+        self.category_pages = QStackedWidget()
+        self.category_pages.setMinimumWidth(360)
+        controls_layout.addWidget(self.category_pages, 1)
+        self.categories.currentChanged.connect(self.category_pages.setCurrentIndex)
+
+        def category(title):
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            page = QWidget()
+            page.setObjectName("sidebar")
+            layout = QVBoxLayout(page)
+            layout.setContentsMargins(0, 0, 4, 0)
+            layout.setSpacing(12)
+            layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+            scroll.setWidget(page)
+            self.category_pages.addWidget(scroll)
+            self.categories.addTab(title)
+            return layout
+
+        splitter.setHandleWidth(14)
+        splitter.addWidget(controls)
         splitter.setSizes([830, 400])
 
-        self._build_device_panel(side)
-
-        single = self._box("单点定位", side)
-        self.pick_point = QCheckBox("在地图上选点")
-        single.addWidget(self.pick_point)
+        self._build_device_panel(category("设备"))
+        point_page = category("单点")
+        self.point_tab = self.categories.count() - 1
+        single = self._box("单点定位", point_page)
+        hint = QLabel("点击地图选择位置，或直接输入经纬度。")
+        hint.setWordWrap(True)
+        single.addWidget(hint)
         form = QFormLayout()
         self.latitude, self.longitude = QLineEdit("39.9042"), QLineEdit("116.4074")
         form.addRow("纬度", self.latitude)
@@ -453,9 +503,12 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         self.set_button = self._button("设置定位", self.set_point, row)
         self.clear_button = self._button("清除定位", self.clear_location, row)
+        self.set_button.setObjectName("accentButton")
         single.addLayout(row)
 
-        route = self._box("路径编辑", side)
+        route_page = category("路线")
+        self.route_tab = self.categories.count() - 1
+        route = self._box("路径编辑", route_page)
         self.name = QLineEdit("我的路线")
         self.route_editor = QComboBox()
         self.route_editor.addItem("共用配置")
@@ -484,7 +537,7 @@ class MainWindow(QMainWindow):
         self.editor_tabs.addTab(text_tab, "坐标文本")
         route.addWidget(self.editor_tabs)
 
-        track = self._box("400 米环形跑道", side)
+        track = self._box("400 米环形跑道", route_page)
         track_hint = QLabel("先在地图上选择一条长直边的两个端点（20～200 米，不含 200 米）。")
         track_hint.setWordWrap(True)
         track.addWidget(track_hint)
@@ -494,7 +547,7 @@ class MainWindow(QMainWindow):
         track.addWidget(self.track_side)
         self.track_button = self._button("由两个端点生成跑道", self.make_track, track)
 
-        params = self._box("移动参数", side)
+        params = self._box("移动参数", category("参数"))
         form = QFormLayout()
         self.speed = ClickToWheelDoubleSpinBox()
         self.speed.setRange(.01, 100)
@@ -553,14 +606,27 @@ class MainWindow(QMainWindow):
         custom.addRow("低速持续秒数", self.recovery)
         params.addLayout(custom)
 
+        def show_speed_options():
+            enabled = self.dynamic.isChecked()
+            automatic = self.dynamic_mode.currentData() == "automatic"
+            self.dynamic_mode.setVisible(enabled)
+            self.preset.setVisible(enabled and automatic)
+            for row in range(custom.rowCount()):
+                custom.setRowVisible(row, enabled and not automatic)
+
+        self.dynamic.toggled.connect(show_speed_options)
+        self.dynamic_mode.currentIndexChanged.connect(show_speed_options)
+        show_speed_options()
+
         run = QHBoxLayout()
-        self.start_button = self._button("开始模拟", self.start_route, run)
+        self.start_button = self._button("开始路线模拟", self.start_route, run)
         self.start_button.setObjectName("primaryButton")
         self.stop_button = self._button("停止", self.stop_route, run)
         self.stop_button.setObjectName("stopButton")
         self.stop_button.setEnabled(False)
-        side.addLayout(run)
-        side.addStretch()
+        run.setStretch(0, 2)
+        run.setStretch(1, 1)
+        controls_layout.addLayout(run)
         self.status = QLabel("连接设备后点击刷新。")
         self.status.setObjectName("statusLabel")
         self.status.setWordWrap(True)
@@ -600,6 +666,7 @@ class MainWindow(QMainWindow):
         actions.addWidget(self.route_targets)
         actions.addStretch()
         self.refresh_button = self._button("刷新设备", self.refresh_devices, actions)
+        self.refresh_button.setObjectName("accentButton")
         devices.addLayout(actions)
 
         wireless = self._box("iPhone 无线连接", side)
@@ -608,7 +675,7 @@ class MainWindow(QMainWindow):
         self.iphone_ip.setPlaceholderText("iPhone IPv4 地址")
         ip_row.addWidget(self.iphone_ip, 1)
         self.ip_button = self._button("通过 IP 连接", self.connect_ios_ip, ip_row)
-        self.ip_button.setObjectName("primaryButton")
+        self.ip_button.setObjectName("accentButton")
         wireless.addLayout(ip_row)
         self.recent_label = QLabel("最近使用")
         wireless.addWidget(self.recent_label)
@@ -748,7 +815,7 @@ class MainWindow(QMainWindow):
 
     def map_clicked(self, latitude, longitude):
         point = Coordinate(latitude, longitude)
-        if self.pick_point.isChecked():
+        if self.categories.currentIndex() == self.point_tab:
             self.latitude.setText(str(latitude))
             self.longitude.setText(str(longitude))
             self.status.setText("已选择单点；点击“设置定位”应用到设备。")
@@ -864,6 +931,7 @@ class MainWindow(QMainWindow):
         try:
             config = Configuration.from_json(Path(path).read_text(encoding="utf-8"))
             self._apply_config(config)
+            self.categories.setCurrentIndex(self.route_tab if config.route else self.point_tab)
             self.status.setText("配置已导入：" + path)
         except (ValueError, OSError, KeyError, TypeError) as exc:
             self.status.setText("导入失败：" + str(exc))
@@ -987,7 +1055,8 @@ class MainWindow(QMainWindow):
             self.status.setText(f"已找到 {self.device_combo.count()} 台设备，正在继续搜索…"
                                 if self.device_combo.count() else "正在刷新已发现的设备…")
             return
-        self.status.setText((f"找到 {len(devices)} 台设备。" if devices else "未找到设备。")
+        self.status.setText((f"找到 {len(devices)} 台设备。" if devices else
+                             "未找到设备。如使用 iPhone，请解锁并信任电脑，或点击「检查 iOS 驱动」。")
                             + (" " + "；".join(errors) if errors and not devices else ""))
         if developer_mode_required:
             self.status.setText("已尝试显示 iPhone 开发者模式开关。请在手机的设置 → 隐私与安全性 → 开发者模式中开启，并按提示重启确认。")
@@ -1363,6 +1432,7 @@ class MainWindow(QMainWindow):
         self.ip_button.setEnabled(idle)
         self.iphone_ip.setEnabled(idle)
         self.refresh_button.setEnabled(idle and not self._refreshing)
+        self.refresh_button.setText("刷新中…" if self._refreshing else "刷新设备")
         target = self.device_combo.currentData()
         self.wireless_button.setEnabled(idle and bool(target and target[0] == "ios"
                                                       and target[1] in self._usb_iphones))
@@ -1414,8 +1484,16 @@ class MainWindow(QMainWindow):
         self._write_json(SETTINGS, self.settings)
         self._task(lambda: search_places(query), self._search_done, "正在搜索地点…")
 
+    def _toggle_results(self):
+        expanded = self.search_results.isHidden()
+        self.search_results.setVisible(expanded)
+        self.results_toggle.setText("收起结果" if expanded else "展开结果")
+
     def _search_done(self, places):
         self.places = places
+        self.results_toggle.setVisible(bool(places))
+        self.results_toggle.setText("收起结果")
+        self.search_results.setVisible(bool(places))
         self.results.clear()
         for place in places:
             self.results.addItem(place["name"] + " · " + place["subtitle"][:70])
@@ -1443,6 +1521,7 @@ class MainWindow(QMainWindow):
 
     def place_as_point(self):
         if self.selected_place:
+            self.categories.setCurrentIndex(self.point_tab)
             point = self.selected_place["point"]
             self.latitude.setText(str(point.latitude))
             self.longitude.setText(str(point.longitude))
@@ -1450,6 +1529,7 @@ class MainWindow(QMainWindow):
 
     def place_to_route(self):
         if self.selected_place and len(self.points) < 10_000 and not self.text_pending:
+            self.categories.setCurrentIndex(self.route_tab)
             self.points.append(self.selected_place["point"])
             self._sync_text()
             self.draw_map(True)

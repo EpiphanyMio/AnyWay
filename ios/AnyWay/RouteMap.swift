@@ -60,7 +60,7 @@ struct RouteMap: UIViewRepresentable {
         private var line: MKPolyline?
         private var lastFocus: UUID?
         private var dragEnabled = false
-        private let accent = UIColor(red: 0.62, green: 0.51, blue: 0.94, alpha: 1)
+        private let accent = UIColor.systemBlue
 
         init(parent: RouteMap) { self.parent = parent }
 

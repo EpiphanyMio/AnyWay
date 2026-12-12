@@ -8,6 +8,17 @@ from pymobiledevice3.remote import userspace_tunnel
 
 
 class WirelessIPhoneTests(unittest.IsolatedAsyncioTestCase):
+    async def test_refresh_waits_for_usb_and_keeps_it_on_wifi_failure(self):
+        usb = SimpleNamespace(serial="PHONE", is_usb=True)
+        network = SimpleNamespace(serial="PHONE", is_usb=False)
+        with patch.object(iphone_wireless, "list_devices", AsyncMock(side_effect=[[], [network], [usb]])), \
+             patch.object(iphone_wireless.asyncio, "sleep", AsyncMock()), \
+             patch.object(iphone_wireless, "_usb_developer_mode_required", AsyncMock(side_effect=OSError())), \
+             patch.object(iphone_wireless, "_discover_paired_wifi", AsyncMock(side_effect=TimeoutError())):
+            inventory = await iphone_wireless.device_inventory()
+        self.assertEqual(inventory["transports"], {"PHONE": "USB"})
+        self.assertEqual(inventory["devices"], ["PHONE"])
+
     def test_crypto_check_requires_psk_component(self):
         with patch.object(iphone_wireless, "SSLPSKContext", None), \
              patch.object(iphone_wireless.sys, "version_info", (3, 12)):

@@ -16,7 +16,11 @@ if __name__ == "__main__":
         print("AnyWay imports OK")
     elif len(sys.argv) > 1 and sys.argv[1] == "--list-devices":
         from anyway.iphone_wireless import device_inventory
-        print(json.dumps(asyncio.run(device_inventory())), flush=True)
+        try:
+            print(json.dumps(asyncio.run(device_inventory())), flush=True)
+        except Exception as exc:
+            print(json.dumps({"error": str(exc)}), flush=True)
+            sys.exit(1)
     elif len(sys.argv) > 2 and sys.argv[1] == "--prepare-wireless":
         from anyway.iphone_wireless import prepare_wireless
         try:

@@ -67,7 +67,7 @@ final class UpdateChecker: ObservableObject {
             releaseNotes = release.body?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             latestVersion = release.tag_name.hasPrefix("v")
                 ? String(release.tag_name.dropFirst()) : release.tag_name
-            releaseURL = URL(string: "https://github.com/EpiphanyMio/AnyWay/releases/tag/\(release.tag_name)")
+            releaseURL = URL(string: "https://anyway.epiphanymio.top/#downloads")
             lastError = nil
         } catch {
             lastError = error.localizedDescription

@@ -18,7 +18,7 @@ class UpdateCheckTests(unittest.TestCase):
                    return_value=io.BytesIO(json.dumps({"tag_name": "v0.1.2", "body": "## 改进\n- 更新内容"}).encode())):
             result = check_update("0.1.1")
         self.assertTrue(result.available)
-        self.assertTrue(result.release_url.endswith("/v0.1.2"))
+        self.assertEqual(result.release_url, "https://anyway.epiphanymio.top/#downloads")
         self.assertEqual(result.notes, "## 改进\n- 更新内容")
 
     def test_ignored_release_stays_available_and_newer_release_prompts(self):

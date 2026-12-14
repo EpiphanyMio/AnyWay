@@ -26,7 +26,7 @@ from .core import (Configuration, Coordinate, DynamicPlan, LiveRoute, RouteStepp
 from .ios import PhoneSession, check_ip, connected_devices_with_status, prepare_wireless
 from .place_search import USER_AGENT, nearby_sports, search_places
 from .release_notes import load as load_release_notes
-from .update_check import UpdateResult, check_update, current_version
+from .update_check import RELEASES_URL, UpdateResult, check_update, current_version
 from .android import AndroidBridge, connected_devices as connected_android_devices
 from .driver_check import (DriverReport, install_apple_devices,
                            probe as probe_ios_drivers)
@@ -96,9 +96,15 @@ class UpdateSettings(QWidget):
         self.notes.setReadOnly(True)
         self.notes.setFixedHeight(150)
         details_layout.addWidget(self.notes)
-        download = QPushButton("打开新版下载页")
+        download = QPushButton("从官网下载")
         download.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.result.release_url)))
-        details_layout.addWidget(download, alignment=Qt.AlignmentFlag.AlignLeft)
+        fallback = QPushButton("GitHub 备用下载")
+        fallback.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(RELEASES_URL)))
+        links = QHBoxLayout()
+        links.addWidget(download)
+        links.addWidget(fallback)
+        links.addStretch()
+        details_layout.addLayout(links)
         layout.addWidget(self.details)
         self.latest_row.hide()
         self._expand(False)

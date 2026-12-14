@@ -9,6 +9,7 @@ import sys
 from urllib.request import Request, urlopen
 
 RELEASE_API = "https://api.github.com/repos/EpiphanyMio/AnyWay/releases/latest"
+DOWNLOAD_URL = "https://anyway.epiphanymio.top/#downloads"
 RELEASES_URL = "https://github.com/EpiphanyMio/AnyWay/releases"
 _VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
@@ -56,7 +57,7 @@ def check_update(version: str | None = None) -> UpdateResult:
         if parse_version(tag) is None:
             raise ValueError("发布版本号格式无效")
         notes = release.get("body")
-        return UpdateResult(current, tag.removeprefix("v"), f"{RELEASES_URL}/tag/{tag}",
+        return UpdateResult(current, tag.removeprefix("v"), DOWNLOAD_URL,
                             notes=notes.strip() if isinstance(notes, str) else "")
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return UpdateResult(current, None, RELEASES_URL, str(exc))
+        return UpdateResult(current, None, DOWNLOAD_URL, str(exc))

@@ -379,7 +379,12 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(height: 160)
-                if let url = updateChecker.releaseURL { Link("打开新版下载页", destination: url) }
+                if let url = updateChecker.releaseURL {
+                    HStack(spacing: 16) {
+                        Link("从官网下载", destination: url)
+                        Link("GitHub 备用下载", destination: URL(string: "https://github.com/EpiphanyMio/AnyWay/releases")!)
+                    }
+                }
             }
         }
     }

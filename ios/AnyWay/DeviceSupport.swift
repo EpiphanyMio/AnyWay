@@ -58,6 +58,10 @@ final class DeviceActivity {
     private let manager = CLLocationManager()
     private var keepsScreenOn = false
 
+    var hasLocationAuthorization: Bool {
+        manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways
+    }
+
     func begin(_ name: String, expires: @escaping @MainActor () -> Void) {
         end()
         task = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in

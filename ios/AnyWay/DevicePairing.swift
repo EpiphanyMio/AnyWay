@@ -40,12 +40,19 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
             isPairing = true
             message = "在系统设置的「隐私与安全性 → 开发者模式」中选择「与 AnyWay 配对」。"
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-            activity.begin("AnyWay 本机配对") { [weak self] in self?.cancel() }
+            activity.begin("AnyWay 本机配对") { [weak self, weak host] in
+                guard let self, let host, self.host === host,
+                      !self.activity.hasLocationAuthorization else { return }
+                self.finish("系统中断了后台配对。请允许 AnyWay 在使用期间访问定位，再重新配对。")
+            }
             activity.enableBackgroundLocation()
             timeout = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(120))
                 guard !Task.isCancelled else { return }
-                self?.finish("配对超时，请检查开发者模式和本地网络权限，再试一次。")
+                guard let self else { return }
+                self.finish(self.pin == nil
+                    ? "未收到本机配对请求。请检查 Wi-Fi、开发者模式和本地网络权限，再试一次。"
+                    : "验证码已超时，请重新发起配对并输入新验证码。")
             }
         } catch {
             message = error.localizedDescription
@@ -96,7 +103,7 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
 
     #if !targetEnvironment(simulator)
     private func acceptConnection() {
-        guard let host, host.accepted == nil else { return }
+        guard let host else { return }
         var remote = sockaddr_storage()
         var size = socklen_t(MemoryLayout<sockaddr_storage>.size)
         let fd = withUnsafeMutablePointer(to: &remote) { pointer in
@@ -104,13 +111,13 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
         }
         guard fd >= 0 else { return }
         // The published service is visible on Wi-Fi; accept this iPhone's addresses only.
-        guard PairingHost.isThisPhone(remote) else {
+        guard host.accepted == nil, PairingHost.isThisPhone(remote) else {
             Darwin.close(fd)
             return
         }
         host.accepted = fd
-        host.service.stop()
-        host.source.cancel()
+        // Settings can still be showing the PIN prompt while the handshake
+        // waits for input. Keep the selected Bonjour service visible until finish.
         let callbacks = PairingCallbacks(owner: self, host: host)
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result { try host.handshake(fd: fd, callbacks: callbacks) }
@@ -118,8 +125,13 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
                 host.closeAccepted()
                 guard let self, self.host === host else { return }
                 do {
-                    try PairingRecord.save(result.get())
-                    self.finish("本机配对成功。")
+                    let record = try result.get()
+                    do {
+                        try PairingRecord.save(record)
+                        self.finish("本机配对成功。")
+                    } catch {
+                        self.finish("配对已完成，但无法保存配对记录。请保持 iPhone 解锁后重试。")
+                    }
                 } catch {
                     self.finish(error.localizedDescription)
                 }
@@ -130,6 +142,7 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
     fileprivate func showPIN(_ value: String, for host: PairingHost) {
         guard self.host === host else { return }
         pin = value
+        message = "请在系统设置中输入本次验证码，等待配对完成后再返回 AnyWay。"
         let content = UNMutableNotificationContent()
         content.title = "AnyWay 本机配对验证码"
         content.body = value
@@ -215,7 +228,7 @@ private final class PairingHost: @unchecked Sendable {
         var file: OpaquePointer?
         try checkDevice(pairable_host_accept_fd(handle, fd, displayPIN,
                                                Unmanaged.passUnretained(callbacks).toOpaque(), nil, &file),
-                        "配对失败，请重新尝试")
+                        "系统未完成配对交换，请返回 AnyWay 重新配对并输入新验证码")
         let record = try requireHandle(file, "系统未返回配对记录")
         defer { rp_pairing_file_free(record) }
         var data: UnsafeMutablePointer<UInt8>?

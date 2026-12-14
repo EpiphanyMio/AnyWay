@@ -2,12 +2,15 @@ import SwiftUI
 
 struct RouteEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var model: SimulationModel
     let fit: () -> Void
     @State private var minutes = ""
     @State private var seconds = ""
     @State private var editingPoint: Int?
     @State private var showPointList = false
+
+    private var sectionMotion: Animation? { reduceMotion ? nil : .smooth(duration: 0.28) }
 
     var body: some View {
         NavigationStack {
@@ -37,17 +40,7 @@ struct RouteEditor: View {
                     }
                 } header: { Text("路线") } footer: {
                     Text(model.options.editorMode == 1 ? "每行输入一个纬度,经度。" : "轻点地图添加路径点，长按路径点拖动。每圈会回到起点。")
-                }
-
-                Section {
-                    Picker("展开方向", selection: $model.trackSide) {
-                        ForEach(TrackSide.allCases) { side in Text(side.title).tag(side) }
-                    }
-                    Button("由两个端点生成跑道", systemImage: "figure.run") {
-                        if model.generateTrack() { fit(); dismiss() }
-                    }
-                } header: { Text("400 米环形跑道") } footer: {
-                    Text("由第 1 点向第 2 点判断左右。两个端点需相距 20～199 米。")
+                        .contentTransition(.opacity)
                 }
 
                 Section("移动参数") {
@@ -76,7 +69,9 @@ struct RouteEditor: View {
                             Picker("自动范例", selection: $model.options.preset) {
                                 ForEach(DynamicSpeedPreset.allCases, id: \.self) { Text($0.title).tag($0) }
                             }
-                            Text(model.options.preset.description).foregroundStyle(.secondary)
+                            Text(model.options.preset.description)
+                                .foregroundStyle(.secondary)
+                                .contentTransition(.opacity)
                         } else {
                             decimal("低速间隔（公里）", value: $model.options.interval)
                             HStack {
@@ -92,9 +87,17 @@ struct RouteEditor: View {
                     }
                 }
                 if let message = model.message {
-                    Section { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                    Section {
+                        Text(message).font(.footnote).foregroundStyle(.secondary)
+                            .contentTransition(.opacity)
+                    }
                 }
             }
+            .animation(sectionMotion, value: model.options.editorMode)
+            .animation(sectionMotion, value: model.options.dynamic)
+            .animation(sectionMotion, value: model.options.dynamicMode)
+            .animation(sectionMotion, value: model.options.preset)
+            .animation(sectionMotion, value: model.message)
             .navigationTitle("路线编辑")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }

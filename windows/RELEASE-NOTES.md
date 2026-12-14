@@ -1,14 +1,16 @@
-# AnyWay 0.3.0
+# AnyWay 0.3.1
 
-## 重大更新
+本次仅更新 iPhone 独立版。Mac、Windows 和两个 Android 配套包沿用 0.3.0，已安装的用户无需更新。
 
-- 新增 iPhone 独立版 AnyWay，可在手机上规划路线并模拟本机定位。iOS IPA 需要使用个人签名后安装。
-- Windows 恢复左侧地图、右侧滚动控制栏的布局，可在右侧依次操作设备、单点定位和路线。
-- iPhone 驱动诊断可分别说明服务、USB 驱动和连接状态，并提供 Apple 官方设备组件补全入口。
+## iPhone 独立版
 
-## 问题修复
+- 在「设置 → 本机隧道」中直接连接、断开或查看状态，无需另装 LocalDevVPN。也可以继续使用原来的 LocalDevVPN。
+- 修复本机配对时验证码窗口可能提前关闭的问题，超时后会提示如何重新配对。
 
-- 修复 iPhone 通过 IP 连接时无法使用已有配对记录的问题。
-- Windows 启动时并行搜索设备，检测到的设备会陆续显示。
-- 修复刷新设备后可能被开发者模式或工具安装弹窗阻塞、导致工作台暂时无法操作的问题。
-- 设备刷新失败或完成后会恢复按钮状态，并在状态栏显示结果。
+## 安装与使用
+
+下载 `AnyWay-0.3.1-iOS-unsigned.ipa` 后自行签名。内置隧道已通过 P12 签名真机验证。请保留 AnyWayTunnel.appex，并确保主应用和扩展的签名及描述文件均支持 Network Extensions 的 packet-tunnel-provider 权限。
+
+首次连接时请允许添加 VPN 配置。内置隧道仅处理本机地址 `10.7.0.1` 的流量，连接可能中断其他 VPN。
+
+[查看 iPhone 安装与配对说明](https://github.com/EpiphanyMio/AnyWay/blob/v0.3.1/docs/ios.md)

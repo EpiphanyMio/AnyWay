@@ -135,7 +135,7 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
                                        "AnyWay", record, nil, nil, &adapter, &handshake)
             }
         }
-        try checkDevice(error, "连接本机失败，请检查 LocalDevVPN、开发者模式和配对状态")
+        try checkDevice(error, "连接本机失败，请检查内置隧道或 LocalDevVPN 的连接、开发者模式和配对状态")
     }
 
     private func close() {

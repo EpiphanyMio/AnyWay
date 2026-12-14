@@ -25,6 +25,7 @@ struct RouteMap: UIViewRepresentable {
     let searchPoint: Coordinate?
     let position: Coordinate?
     let canDrag: Bool
+    let reduceMotion: Bool
     let coveredInsets: UIEdgeInsets
     let tap: (Coordinate) -> Void
     let move: (Int, Coordinate) -> Void
@@ -118,9 +119,10 @@ struct RouteMap: UIViewRepresentable {
 
         private func frame(_ points: [Coordinate], on map: MKMapView) {
             guard let first = points.first else { return }
+            let animated = !parent.reduceMotion && map.window != nil
             if points.count == 1 {
                 map.setRegion(MKCoordinateRegion(center: first.mapCoordinate, latitudinalMeters: 1_500,
-                                                 longitudinalMeters: 1_500), animated: map.window != nil)
+                                                 longitudinalMeters: 1_500), animated: animated)
                 return
             }
             let polyline = MKPolyline(coordinates: points.map(\.mapCoordinate), count: points.count)
@@ -133,7 +135,7 @@ struct RouteMap: UIViewRepresentable {
             let covered = parent.coveredInsets
             let padding = UIEdgeInsets(top: covered.top + 24, left: 30,
                                        bottom: covered.bottom + 24, right: 30)
-            map.setVisibleMapRect(rect, edgePadding: padding, animated: map.window != nil)
+            map.setVisibleMapRect(rect, edgePadding: padding, animated: animated)
         }
 
         @objc func didTap(_ gesture: UITapGestureRecognizer) {
@@ -173,6 +175,9 @@ struct RouteMap: UIViewRepresentable {
             view.titleVisibility = .hidden
             view.subtitleVisibility = .hidden
             view.displayPriority = marker.index < 0 ? .required : .defaultLow
+            view.animatesWhenAdded = !parent.reduceMotion && !marker.hasAppeared
+                && (marker.index == -1 || marker.index == -3)
+            marker.hasAppeared = true
             view.accessibilityLabel = marker.title
             return view
         }
@@ -210,6 +215,7 @@ struct RouteMap: UIViewRepresentable {
 private final class Marker: NSObject, MKAnnotation {
     let index: Int
     @objc dynamic var coordinate: CLLocationCoordinate2D
+    var hasAppeared = false
 
     var title: String? {
         switch index {

@@ -24,4 +24,6 @@ iPhone 独立版使用 iOS 27 的本机配对，签名安装、设备配对和�
 
 在 `windows/` 目录执行 `powershell -ExecutionPolicy Bypass -File scripts\build.ps1` 构建 Windows 应用。仓库 CI 会分别运行 Mac 和 Windows 的测试与应用构建，并检查统一版本号。
 
+GitHub Release 的版本取自根目录 `VERSION`。发布时按 Mac、Windows 和 iPhone 的构建输入判断是否重建。输入未变化的平台复用上一正式 Release 中通过 SHA-256 校验的安装包。复用包保留构建时的文件名与内置版本，同一发布页仍提供所有平台的下载。
+
 新增两端共有的功能时，请同步更新 `mac/` 和 `windows/` 的实现与文档。

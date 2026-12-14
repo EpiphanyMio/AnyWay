@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PlaceSearchView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var search: PlaceSearchController
     let canSetPoint: Bool
     let canAppend: Bool
@@ -9,14 +10,18 @@ struct PlaceSearchView: View {
     let append: (Coordinate) -> Void
     let focus: (Coordinate) -> Void
 
+    private var listMotion: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.22) }
+
     var body: some View {
         NavigationStack {
             List {
                 if let selected = search.selected {
                     Section {
                         Text(selected.name).font(.headline)
+                            .contentTransition(.opacity)
                         if !selected.subtitle.isEmpty {
                             Text(selected.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                                .contentTransition(.opacity)
                         }
                         Button("在地图中查看", systemImage: "map") {
                             search.rememberCurrentQuery()
@@ -53,9 +58,11 @@ struct PlaceSearchView: View {
                     }
                 }
                 if search.isSearching || search.results.isEmpty {
-                    HStack {
+                    HStack(spacing: 8) {
                         if search.isSearching { ProgressView() }
-                        Text(search.message).foregroundStyle(.secondary)
+                        Text(search.message)
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.opacity)
                     }
                 }
                 if !search.history.isEmpty {
@@ -67,6 +74,10 @@ struct PlaceSearchView: View {
                     } header: { Text("最近搜索") }
                 }
             }
+            .animation(listMotion, value: search.selected?.id)
+            .animation(listMotion, value: search.results.map(\.id))
+            .animation(listMotion, value: search.isSearching)
+            .animation(listMotion, value: search.history)
             .searchable(text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "地点、学校或运动场地")
             .onSubmit(of: .search) { search.search() }

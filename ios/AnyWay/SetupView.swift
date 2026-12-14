@@ -3,6 +3,7 @@ import UIKit
 
 struct SetupView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage("restoreLastRoute") private var restore = true
     @AppStorage("autoRefreshDevices") private var autoRefresh = true
@@ -17,6 +18,8 @@ struct SetupView: View {
     @State private var confirmClearDraft = false
     @State private var draftCleared = false
     @State private var checkedForUpdates = false
+
+    private var feedbackMotion: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.22) }
 
     var body: some View {
         NavigationStack {
@@ -41,8 +44,9 @@ struct SetupView: View {
                 }
                 if !model.isPreview {
                     Section("本机隧道") {
+                        TunnelControls()
                         Button("打开 LocalDevVPN", action: openVPN)
-                        Text("使用定位前打开 LocalDevVPN 并连接。首次模拟可能需要联网安装 Apple 开发者组件。")
+                        Text("两种方式任选其一。内置隧道只处理 10.7.0.1，首次连接请允许添加 VPN 配置。连接可能中断其他 VPN。首次模拟可能需要联网安装 Apple 开发者组件。")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -59,6 +63,13 @@ struct SetupView: View {
                 }
                 Section("版本") { updateControls }
             }
+            .animation(feedbackMotion, value: pairing.isPaired)
+            .animation(feedbackMotion, value: pairing.isPairing)
+            .animation(feedbackMotion, value: pairing.pin)
+            .animation(feedbackMotion, value: pairing.message)
+            .animation(feedbackMotion, value: updates.isChecking)
+            .animation(feedbackMotion, value: updates.latestVersion)
+            .animation(feedbackMotion, value: checkedForUpdates)
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -87,8 +98,9 @@ struct SetupView: View {
             }
             if let message = pairing.message {
                 Text(message).font(.subheadline).foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
             } else if !pairing.isPaired {
-                Text("打开 Wi-Fi。开始配对后，在系统设置开启开发者模式并选择「与 AnyWay 配对」。")
+                Text("打开 Wi-Fi。开始配对后，请先在 AnyWay 允许本地网络、通知和使用期间的定位权限，再到系统设置的「开发者模式」选择「与 AnyWay 配对」。")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             if pairing.isPairing {
@@ -111,10 +123,19 @@ struct SetupView: View {
             if ReleaseNotes.loadIOS(currentVersion: updates.currentVersion) != nil {
                 Button("查看本版本更新") { showReleaseNotes = true }
             }
-            Button(updates.isChecking ? "正在检查…" : "检查更新") {
+            Button {
                 Task {
                     await updates.check()
                     checkedForUpdates = true
+                }
+            } label: {
+                HStack {
+                    Text(updates.isChecking ? "正在检查…" : "检查更新")
+                        .contentTransition(.opacity)
+                    Spacer()
+                    if updates.isChecking {
+                        ProgressView().accessibilityHidden(true)
+                    }
                 }
             }
             .disabled(updates.isChecking)

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct WorkbenchView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearanceMode") private var appearance = "system"
     @AppStorage("lastShownReleaseVersion") private var lastShown = ""
     @AppStorage("ignoredUpdateVersion") private var ignoredUpdate = ""
@@ -22,11 +23,18 @@ struct WorkbenchView: View {
     @State private var startupUpdate: String?
     @State private var didStart = false
     @State private var importing = false
+    @State private var readingConfiguration = false
     @State private var exporting = false
     @State private var document: ConfigurationDocument?
     @State private var headerHeight: CGFloat = 78
     @State private var controlsHeight: CGFloat = 170
+    @Namespace private var modeSelection
+    @Namespace private var glass
+    @Namespace private var sheets
     private let accent = Color(red: 0.62, green: 0.51, blue: 0.94)
+
+    private var panelMotion: Animation? { reduceMotion ? nil : .smooth(duration: 0.32) }
+    private var feedbackMotion: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.2) }
 
     var body: some View {
         GeometryReader { screen in
@@ -34,12 +42,9 @@ struct WorkbenchView: View {
                 map(safeArea: screen.safeAreaInsets)
                     .ignoresSafeArea()
                 VStack(spacing: 12) {
-                    VStack(spacing: 8) {
-                        header
-                        if let startupUpdate { updateBanner(startupUpdate) }
-                    }
-                    .padding(.top, 6)
-                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 }
+                    header
+                        .padding(.top, 6)
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 }
 
                     Spacer(minLength: 0)
 
@@ -62,9 +67,11 @@ struct WorkbenchView: View {
                             canAppend: model.editable && !model.textPending,
                             usePoint: selectSearchPoint, append: appendSearchPoint,
                             focus: { searchPoint = $0; focus = MapFocus(points: [$0]) })
+                .workbenchSheetTransition(from: "search", in: sheets, reduceMotion: reduceMotion)
         }
         .sheet(isPresented: $routeEditor) {
             RouteEditor(model: model, fit: fitRoute)
+                .workbenchSheetTransition(from: "routeEditor", in: sheets, reduceMotion: reduceMotion)
         }
         .sheet(isPresented: $releaseNotes, onDismiss: { lastShown = updates.currentVersion }) {
             ReleaseNotesView(version: updates.currentVersion)
@@ -75,7 +82,8 @@ struct WorkbenchView: View {
                 focus = MapFocus(points: [point])
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json], onCompletion: importConfiguration)
+        // File providers can tag a .json file as text or generic data.
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item], onCompletion: importConfiguration)
         .fileExporter(isPresented: $exporting, document: document, contentType: .json,
                       defaultFilename: model.configurationName) { result in
             if case .failure(let error) = result { model.message = error.localizedDescription }
@@ -98,6 +106,7 @@ struct WorkbenchView: View {
                         selected: model.mode == .point ? model.selected : nil, searchPoint: searchPoint,
                         position: model.position,
                         canDrag: model.mode == .route && model.editable && !model.textPending,
+                        reduceMotion: reduceMotion,
                         coveredInsets: covered,
                         tap: { point in searchPoint = nil; model.pick(point) }, move: model.updatePoint)
     }
@@ -115,40 +124,63 @@ struct WorkbenchView: View {
 
     private var header: some View {
         GlassEffectContainer(spacing: 7) {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("AnyWay")
-                        .font(.title2.weight(.bold))
-                        .tracking(-0.8)
-                        .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 8) {
+                headerRow
+                if let startupUpdate {
+                    updateBanner(startupUpdate)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .animation(panelMotion, value: startupUpdate != nil)
+    }
+
+    private var headerRow: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("AnyWay")
+                    .font(.title2.weight(.bold))
+                    .tracking(-0.8)
+                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 5) {
+                    if model.phase == .starting || model.phase == .stopping {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .accessibilityHidden(true)
+                            .transition(.opacity)
+                    }
                     Text(status)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .contentTransition(.numericText())
                 }
-                .padding(.horizontal, 17)
-                .padding(.vertical, 10)
-                .frosted(in: .capsule)
-
-                Spacer(minLength: 0)
-
-                Button { showingSearch = true } label: {
-                    glassIcon("magnifyingglass")
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("搜索地点")
-
-                Menu {
-                    Button("导入配置", systemImage: "square.and.arrow.down") { importing = true }
-                        .disabled(!model.editable)
-                    Button("保存配置", systemImage: "square.and.arrow.up", action: exportConfiguration)
-                        .disabled(model.selected == nil && model.route.isEmpty && !model.textPending)
-                    Button("设置", systemImage: "gearshape") { setup = true }
-                } label: {
-                    glassIcon("ellipsis")
-                }
-                .accessibilityLabel("设置和配置")
             }
+            .padding(.horizontal, 17)
+            .padding(.vertical, 10)
+            .frosted(in: .capsule)
+            .animation(feedbackMotion, value: status)
+
+            Spacer(minLength: 0)
+
+            Button { showingSearch = true } label: {
+                glassIcon("magnifyingglass")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("搜索地点")
+            .matchedTransitionSource(id: "search", in: sheets)
+
+            Menu {
+                Button(readingConfiguration ? "正在导入配置…" : "导入配置",
+                       systemImage: "square.and.arrow.down") { importing = true }
+                    .disabled(!model.editable || readingConfiguration)
+                Button("保存配置", systemImage: "square.and.arrow.up", action: exportConfiguration)
+                    .disabled(model.selected == nil && model.route.isEmpty && !model.textPending)
+                Button("设置", systemImage: "gearshape") { setup = true }
+            } label: {
+                glassIcon("ellipsis")
+            }
+            .accessibilityLabel("设置和配置")
         }
     }
 
@@ -166,6 +198,8 @@ struct WorkbenchView: View {
         .buttonStyle(.plain)
         .font(.footnote.weight(.medium))
         .frosted(in: .capsule)
+        .glassEffectID("updateBanner", in: glass)
+        .glassEffectTransition(reduceMotion ? .identity : .materialize)
     }
 
     private var controls: some View {
@@ -173,45 +207,74 @@ struct WorkbenchView: View {
             VStack(spacing: 9) {
                 modeSwitch.frame(maxWidth: .infinity, alignment: .leading)
 
-                if model.mode == .route { routeControls }
-                else { pointControls }
+                if model.mode == .route {
+                    routeControls.transition(.opacity)
+                } else {
+                    pointControls.transition(.opacity)
+                }
 
                 if let message = model.message {
                     Text(message)
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(model.phase == .restore ? Color.red : Color.primary)
                         .lineLimit(3)
+                        .contentTransition(.opacity)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .frosted(in: .rect(cornerRadius: 16))
+                        .glassEffectID("message", in: glass)
+                        .glassEffectTransition(reduceMotion ? .identity : .materialize)
                         .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
 
-                HStack(spacing: 9) {
-                    Button(action: primaryAction) {
-                        Label(actionTitle, systemImage: actionIcon)
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 49)
-                            .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .opacity(primaryDisabled ? 0.55 : 1)
-                    .frosted(in: .capsule, tint: primaryDisabled ? nil : accent.opacity(0.45),
-                             interactive: !primaryDisabled)
-                    .disabled(primaryDisabled)
-                    .accessibilityIdentifier("primaryAction")
-
-                    if model.phase == .route || model.phase == .holding {
-                        Button(action: model.clearLocation) {
-                            glassIcon("location.slash", size: 49)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("清除定位")
-                    }
-                }
+                actionRow
             }
         }
+        .animation(panelMotion, value: model.mode)
+        .animation(panelMotion, value: model.message)
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 9) {
+            Button(action: primaryAction) {
+                Label {
+                    Text(actionTitle)
+                        .contentTransition(.opacity)
+                } icon: {
+                    Image(systemName: actionIcon)
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                }
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 49)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .opacity(primaryDisabled ? 0.55 : 1)
+            .frosted(in: .capsule, tint: primaryDisabled ? nil : accent.opacity(0.45),
+                     interactive: !primaryDisabled)
+            .disabled(primaryDisabled)
+            .accessibilityIdentifier("primaryAction")
+
+            if showsClearAction {
+                Button(action: model.clearLocation) {
+                    glassIcon("location.slash", size: 49)
+                        .glassEffectID("clearLocation", in: glass)
+                        .glassEffectTransition(reduceMotion ? .identity : .materialize)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除定位")
+                .transition(.opacity)
+            }
+        }
+        .animation(panelMotion, value: showsClearAction)
+        .animation(feedbackMotion, value: primaryDisabled)
+        .animation(feedbackMotion, value: actionTitle)
+    }
+
+    private var showsClearAction: Bool {
+        model.phase == .route || (model.phase == .holding && (model.canStart || needsSetup))
     }
 
     private var primaryDisabled: Bool {
@@ -228,7 +291,14 @@ struct WorkbenchView: View {
                         .padding(.horizontal, 11)
                         .frame(minHeight: 44)
                         .foregroundStyle(active ? .primary : .secondary)
-                        .background(.primary.opacity(active ? 0.12 : 0), in: .capsule)
+                        .background {
+                            if active {
+                                Capsule()
+                                    .fill(accent.opacity(0.24))
+                                    .matchedGeometryEffect(id: "selection", in: modeSelection)
+                                    .transition(.identity)
+                            }
+                        }
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
@@ -243,15 +313,40 @@ struct WorkbenchView: View {
     }
 
     private var routeControls: some View {
-        HStack(spacing: 9) {
+        let subtitle = model.textPending ? "坐标文本待应用" : "\(model.route.count) 个点 · \(model.options.speed) m/s"
+        return HStack(spacing: 9) {
             Button { routeEditor = true } label: {
                 summary(title: model.options.name.isEmpty ? "路线" : model.options.name,
-                        subtitle: model.textPending ? "坐标文本待应用" : "\(model.route.count) 个点 · \(model.options.speed) m/s",
+                        subtitle: subtitle,
                         icon: "slider.horizontal.3", monospaced: !model.textPending)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("路线编辑")
+            .accessibilityValue(subtitle)
             .accessibilityHint("打开路线编辑和移动参数")
+            .matchedTransitionSource(id: "routeEditor", in: sheets)
+
+            Menu {
+                Section("沿第 1 点到第 2 点的方向判断左右") {
+                    ForEach(TrackSide.allCases) { side in
+                        Button("向\(side.title)生成") {
+                            model.trackSide = side
+                            if model.generateTrack() { fitRoute() }
+                        }
+                    }
+                }
+            } label: {
+                Label("生成跑道", systemImage: "figure.run")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 52)
+                    .frosted(in: .capsule, interactive: true)
+                    .glassEffectID("track", in: glass)
+                    .glassEffectTransition(reduceMotion ? .identity : .materialize)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityLabel("端点生成跑道")
+            .accessibilityHint("使用长直边的两个端点生成 400 米跑道")
 
             Menu {
                 Button("添加坐标", systemImage: "plus") { coordinateEntry = true }
@@ -264,6 +359,8 @@ struct WorkbenchView: View {
                     .disabled(model.route.isEmpty && !model.textPending)
             } label: {
                 glassIcon("ellipsis", size: 52)
+                    .glassEffectID("routeMenu", in: glass)
+                    .glassEffectTransition(reduceMotion ? .identity : .materialize)
             }
             .accessibilityLabel("更多路线操作")
         }
@@ -288,10 +385,13 @@ struct WorkbenchView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .contentTransition(.opacity)
                 Text(subtitle)
                     .font(.system(.callout, design: monospaced ? .monospaced : .default, weight: .medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .contentTransition(monospaced ? .numericText() : .opacity)
             }
             Spacer(minLength: 0)
             Image(systemName: icon)
@@ -303,6 +403,9 @@ struct WorkbenchView: View {
         .frame(minHeight: 52)
         .contentShape(.rect(cornerRadius: 20))
         .frosted(in: .rect(cornerRadius: 20), interactive: model.editable)
+        .glassEffectID("summary", in: glass)
+        .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
+        .animation(feedbackMotion, value: subtitle)
     }
 
     private func glassIcon(_ symbol: String, size: CGFloat = 46) -> some View {
@@ -397,15 +500,33 @@ struct WorkbenchView: View {
     }
 
     private func importConfiguration(_ result: Result<URL, Error>) {
-        do {
-            let url = try result.get()
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            let configuration = try ConfigurationCodec.decode(Data(contentsOf: url))
-            model.apply(configuration)
-            focus = MapFocus(points: configuration.route.isEmpty ? [configuration.point] : configuration.route)
-        } catch {
-            model.message = "导入失败。\(error.localizedDescription)"
+        guard !readingConfiguration else { return }
+        readingConfiguration = true
+        Task { @MainActor in
+            defer { readingConfiguration = false }
+            do {
+                let url = try result.get()
+                guard url.pathExtension.lowercased() == "json" else {
+                    model.message = "请选择扩展名为 .json 的 AnyWay 配置文件。"
+                    return
+                }
+                model.message = "正在读取配置…"
+                let configuration = try await Task.detached(priority: .userInitiated) {
+                    try ConfigurationDocument.read(from: url)
+                }.value
+                guard model.editable else {
+                    model.message = "当前无法应用配置，请等定位操作结束后再导入。"
+                    return
+                }
+                model.apply(configuration)
+                searchPoint = nil
+                focus = MapFocus(points: configuration.route.isEmpty ? [configuration.point] : configuration.route)
+                model.message = "已导入配置：\(configuration.name)"
+            } catch is DecodingError {
+                model.message = "文件内容无法识别，请选择由 AnyWay 导出的 JSON 配置。"
+            } catch {
+                model.message = "导入失败。\(error.localizedDescription)"
+            }
         }
     }
 
@@ -423,10 +544,20 @@ private extension View {
     func frosted<S: Shape>(in shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
         glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
     }
+
+    @ViewBuilder
+    func workbenchSheetTransition(from source: String, in namespace: Namespace.ID, reduceMotion: Bool) -> some View {
+        if reduceMotion {
+            self
+        } else {
+            navigationTransition(.zoom(sourceID: source, in: namespace))
+        }
+    }
 }
 
 struct CoordinateEntry: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var latitude: String
     @State private var longitude: String
     @State private var message: String?
@@ -448,6 +579,7 @@ struct CoordinateEntry: View {
                     .accessibilityIdentifier("longitude")
                 if let message { Text(message).foregroundStyle(.red) }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: message)
             .navigationTitle("输入坐标")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -477,6 +609,20 @@ private struct ConfigurationDocument: FileDocument {
     init(configuration: ReadConfiguration) throws {
         guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
         self.data = data
+    }
+
+    static func read(from url: URL) throws -> RouteConfiguration {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+
+        var coordinationError: NSError?
+        var result: Result<RouteConfiguration, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { file in
+            result = Result { try ConfigurationCodec.decode(Data(contentsOf: file)) }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let result else { throw CocoaError(.fileReadUnknown) }
+        return try result.get()
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {

@@ -58,6 +58,7 @@ struct ContentView: View {
     @State private var hasLoadedDraft = false
     @State private var hasSavedDraft = false
 
+    @State private var showingFaults = false
     @State private var showingFences = false
     private let accent = Color.indigo
 
@@ -145,6 +146,7 @@ struct ContentView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingFaults) { FaultPanel(controller: controller) }
         .sheet(isPresented: $showingFences) {
             FencePanel(controller: controller, latitude: latitude, longitude: longitude)
         }
@@ -267,6 +269,7 @@ struct ContentView: View {
             Spacer()
             Menu {
                 Button(L("围栏")) { showingFences = true }
+                Button(L("异常注入")) { showingFaults = true }
             } label: { Label(L("测试工具"), systemImage: "slider.horizontal.3") }.fixedSize()
             Button { showingSettings = true } label: {
                 Label(L("设置"), systemImage: "gearshape")

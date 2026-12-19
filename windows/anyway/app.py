@@ -27,6 +27,8 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 
 from . import gpx
 from .geofence import Journal
+from .faults import FaultPlan, WriteLog, MASK, STEP
+from .fault_panel import FaultPanel
 from .fence_panel import FencePanel
 from .core import (PRESET_WIRE, preset_from_wire, Configuration, Coordinate, DynamicPlan, LiveRoute, RouteStepper,
                    closed, generate_track, pace_to_speed, parse_points, route_length, speed_to_pace)
@@ -191,17 +193,21 @@ class MapBridge(QObject):
 
 class RouteSignals(QObject):
     sent = Signal(object, object, float, object)
+    trace = Signal(object, object)
     status = Signal(str)
     preview = Signal(object, object)
     finished = Signal(object, str)
 
 
 class RouteRunner(QRunnable):
-    def __init__(self, session, target, config, seed, index, count):
+    def __init__(self, session, target, config, seed, index, count, plan=None):
         super().__init__()
         self.session, self.target = session, target
         self._configuration = config
         self._lock = threading.Lock()
+        self.plan = plan or FaultPlan()
+        self.plan.check_backend(target[0])
+        self.seed = seed
         self.route = LiveRoute(config, seed, index, count)
         self.stop_event = threading.Event()
         self.signals = RouteSignals()
@@ -213,6 +219,23 @@ class RouteRunner(QRunnable):
     def _write(self, point):
         self.session.set(self.target[1], point)
         self.signals.sent.emit(self.target, point, sample_clock(), datetime.now(timezone.utc))
+
+    def _deliver(self, point, previous, elapsed, finished=False):
+        if self.plan.mode == "off":
+            self._write(point)
+            return True
+        decision = self.plan.decide(point, previous, elapsed, self.seed, finished)
+        if decision.attempted is None:
+            result = "skipped"
+        else:
+            try:
+                self._write(decision.attempted)
+            except Exception:
+                self.signals.trace.emit(self.target, decision.record(self.seed, "failed"))
+                raise
+            result = "sent"
+        self.signals.trace.emit(self.target, decision.record(self.seed, result))
+        return result == "sent"
 
     def _update_route(self):
         with self._lock:
@@ -236,7 +259,9 @@ class RouteRunner(QRunnable):
                 execution_state.restype = ctypes.c_uint32
                 # Continuous and system required. Each worker owns its own request.
                 previous_state = execution_state(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
-            self._write(route.point)
+            elapsed = 0.0
+            self._deliver(route.point, 0, 0)
+            pending_final = False
             if controls_awake and not self.stop_event.is_set():
                 wake_attempted = True
                 wake_available = self._request_awake(controls_awake, True)
@@ -244,15 +269,18 @@ class RouteRunner(QRunnable):
             last = time.monotonic()
             next_wake_renewal = last + 15
             previous_status = ""
-            while not self.stop_event.is_set() and not route.finished:
-                self._update_route()
-                if route.finished:
+            while not self.stop_event.is_set() and (not route.finished or pending_final):
+                if not pending_final:
+                    self._update_route()
+                if route.finished and not pending_final:
                     break
                 if route.preview_changed:
                     self.signals.preview.emit(self.target, route.preview())
                 recovery = tr(" · 低速段") if route.motion.recovery_left else ""
                 wake_status = "" if wake_available else tr(" · 设备端防休眠不可用")
                 status = tr("{0} · 第 {1}/{2} 次{3}{4}", self.target[1][-8:], route.lap + 1, route.config.passes, recovery, wake_status)
+                if self.plan.mode != "off":
+                    status += " · " + (tr("路线已结束，等待恢复发送。") if pending_final else self.plan.title)
                 if status != previous_status:
                     self.signals.status.emit(status)
                     previous_status = status
@@ -264,10 +292,17 @@ class RouteRunner(QRunnable):
                 if self.stop_event.is_set():
                     break
                 now = time.monotonic()
-                self._update_route()
-                if route.finished:
-                    break
-                self._write(route.advance(now - last))
+                previous = elapsed
+                elapsed += max(0, now - last)
+                if not pending_final:
+                    self._update_route()
+                    if route.finished:
+                        break
+                    delta = self.plan.step(previous, elapsed)
+                    if delta > 0:
+                        route.advance(delta)
+                sent = self._deliver(route.point, previous, elapsed, route.finished)
+                pending_final = route.finished and not sent
                 last = now
         except Exception as exc:
             error = f"{self.target[1][-8:]} · {exc}"
@@ -299,6 +334,8 @@ class MainWindow(QMainWindow):
         self.harmony_bridge = HarmonyBridge()
         self.runners = {}
         self.journal = Journal()
+        self.fault_plan = FaultPlan()
+        self.write_log = WriteLog()
         self.fence_panel = None
         self._run_errors = []
         self._stopping = False
@@ -386,6 +423,7 @@ class MainWindow(QMainWindow):
         tools.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.tools_menu = QMenu(tools)
         self.tools_menu.addAction(tr("围栏"), self.show_fences)
+        self.tools_menu.addAction(tr("异常注入"), self.show_faults)
         tools.setMenu(self.tools_menu)
         toolbar.addWidget(tools)
         self._button(tr("设置"), lambda: self.show_settings(), toolbar)
@@ -1246,6 +1284,15 @@ class MainWindow(QMainWindow):
             return self.ios_sessions[identifier]
         return self.android_bridge if kind == "android" else self.harmony_bridge
 
+    def show_faults(self):
+        panel = FaultPanel(self)
+        panel.exec()
+        panel.deleteLater()
+
+    @Slot(object, object)
+    def _record_trace(self, target, record):
+        self.write_log.record(self.journal.sessions[target], record)
+
     def show_fences(self):
         if self.fence_panel is None:
             self.fence_panel = FencePanel(self)
@@ -1417,12 +1464,15 @@ class MainWindow(QMainWindow):
                 configurations[target] = self._run_configuration(draft)
             self._run_errors = []
             self._stopping = False
-            seed = random.getrandbits(64)
+            for target in configurations:
+                self.fault_plan.check_backend(target[0])
+            seed = self.fault_plan.seed if self.fault_plan.mode != "off" else random.getrandbits(64)
             for index, (target, config) in enumerate(configurations.items()):
                 runner = RouteRunner(self._backend(target), target, config,
-                                     seed + index * 0x9E3779B97F4A7C15, index, len(targets))
+                                     (seed + index * STEP) & MASK, index, len(targets), self.fault_plan)
                 self.journal.begin(target, self._alias(target), "route")
                 runner.signals.sent.connect(self._record_sent)
+                runner.signals.trace.connect(self._record_trace)
                 runner.signals.status.connect(self.status.setText)
                 runner.signals.preview.connect(self._route_preview)
                 runner.signals.finished.connect(self._route_finished)

@@ -175,7 +175,7 @@ struct MotionProfile {
     }
 }
 
-private struct MotionRandom {
+struct MotionRandom {
     private var state: UInt64
 
     init(seed: UInt64) { state = seed }

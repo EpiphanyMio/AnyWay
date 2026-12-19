@@ -140,6 +140,8 @@ enum DeviceBackend {
 @MainActor
 final class SimulatorController: ObservableObject {
     @Published var journal = LabJournal()
+    @Published var faultPlan = FaultPlan.off
+    @Published private(set) var writeLog = WriteLog()
     @Published var devices: [LocationDevice] = []
     @Published private(set) var selectedDeviceIDs: Set<String> = []
     @Published var status = L("请连接设备，然后刷新。")
@@ -327,7 +329,8 @@ final class SimulatorController: ObservableObject {
         liveConfigurations = configurations
         isRunning = true
         status = L("正在为 {0} 台设备启动路径模拟…", "\(targets.count)")
-        let seed = UInt64.random(in: 0...UInt64.max)
+        let plan = faultPlan
+        let seed = plan.mode == .off ? UInt64.random(in: 0...UInt64.max) : plan.seed
         runningTask = Task {
             let activity = ProcessInfo.processInfo.beginActivity(
                 options: .idleSystemSleepDisabled, reason: "AnyWay route simulation")
@@ -338,7 +341,7 @@ final class SimulatorController: ObservableObject {
                         let failure: String?
                         do {
                             try await self.run(device, seed: seed &+ UInt64(index) &* 0x9E3779B97F4A7C15,
-                                               index: index, count: targets.count)
+                                               index: index, count: targets.count, plan: plan)
                             failure = nil
                         } catch is CancellationError {
                             failure = nil
@@ -369,11 +372,14 @@ final class SimulatorController: ObservableObject {
         }
     }
 
-    private func run(_ device: LocationDevice, seed: UInt64, index: Int, count: Int) async throws {
+    private func run(_ device: LocationDevice, seed: UInt64, index: Int, count: Int, plan: FaultPlan) async throws {
         guard let initial = liveConfigurations[device.id] else { return }
         journal.begin(device.id, alias: deviceNames[device.id] ?? device.name, mode: "route")
-        var route = LiveRoute(configuration: initial, seed: seed, index: index, count: count)
-        try await setRoutePoint(route.point, on: device)
+        var route = LiveRoute(configuration: initial, seed: seed, index: index, count: count,
+                              reproducible: plan.mode != .off)
+        var elapsed = 0.0
+        var pendingFinal = false
+        _ = try await deliver(route.point, to: device, plan: plan, seed: seed, previous: 0, elapsed: 0, finished: false)
         try Task.checkCancellation()
         let supportsWake = await Self.setKeepAwake(true, device: device)
         var wakeAvailable = supportsWake
@@ -381,17 +387,20 @@ final class SimulatorController: ObservableObject {
         var lastUpdate = ProcessInfo.processInfo.systemUptime
         var previousStatus = ""
         defer { previews.removeValue(forKey: device.id) }
-        while !route.finished {
+        while !route.finished || pendingFinal {
             try Task.checkCancellation()
-            if let latest = liveConfigurations[device.id] { route.update(latest) }
-            if route.finished { break }
+            if !pendingFinal, let latest = liveConfigurations[device.id] { route.update(latest) }
+            if route.finished && !pendingFinal { break }
             if route.previewChanged {
                 previews[device.id] = route.preview()
             }
             let name = deviceNames[device.id] ?? device.name
             let recovery = route.inLowSpeedSegment ? L(" · 低速段") : ""
             let wakeStatus = wakeAvailable ? "" : L(" · 设备端防休眠不可用")
-            let progress = L("{0} · 第 {1}/{2} 次{3}{4}", "\(name)", "\(route.lap + 1)", "\(route.configuration.passes)", "\(recovery)", "\(wakeStatus)")
+            var progress = L("{0} · 第 {1}/{2} 次{3}{4}", "\(name)", "\(route.lap + 1)", "\(route.configuration.passes)", "\(recovery)", "\(wakeStatus)")
+            if plan.mode != .off {
+                progress += " · " + (pendingFinal ? L("路线已结束，等待恢复发送。") : plan.mode.title)
+            }
             if progress != previousStatus {
                 status = progress
                 previousStatus = progress
@@ -404,9 +413,17 @@ final class SimulatorController: ObservableObject {
                 nextWakeRenewal = ProcessInfo.processInfo.systemUptime + (wakeAvailable ? 15 : 4)
             }
             let now = ProcessInfo.processInfo.systemUptime
-            if let latest = liveConfigurations[device.id] { route.update(latest) }
-            if route.finished { break }
-            try await setRoutePoint(route.advance(seconds: now - lastUpdate), on: device)
+            let previous = elapsed
+            elapsed += max(0, now - lastUpdate)
+            if !pendingFinal {
+                if let latest = liveConfigurations[device.id] { route.update(latest) }
+                if route.finished { break }
+                let delta = plan.step(previous: previous, elapsed: elapsed)
+                if delta > 0 { _ = route.advance(seconds: delta) }
+            }
+            let sent = try await deliver(route.point, to: device, plan: plan, seed: seed,
+                                         previous: previous, elapsed: elapsed, finished: route.finished)
+            pendingFinal = route.finished && !sent
             lastUpdate = now
         }
     }
@@ -421,6 +438,26 @@ final class SimulatorController: ObservableObject {
                 return false
             }
         }.value
+    }
+
+    private func deliver(_ point: Coordinate, to device: LocationDevice, plan: FaultPlan, seed: UInt64,
+                         previous: Double, elapsed: Double, finished: Bool) async throws -> Bool {
+        if plan.mode == .off {
+            try await setRoutePoint(point, on: device)
+            return true
+        }
+        let decision = try plan.decide(point, previous: previous, elapsed: elapsed, deviceSeed: seed, finished: finished)
+        var result = "skipped"
+        defer {
+            if let session = journal.sessions[device.id] {
+                writeLog.record(decision, session: session, seed: seed, result: result)
+            }
+        }
+        guard let actual = decision.attempted else { return false }
+        result = "failed"
+        try await setRoutePoint(actual, on: device)
+        result = "sent"
+        return true
     }
 
     private func setRoutePoint(_ point: Coordinate, on device: LocationDevice) async throws {

@@ -13,6 +13,7 @@ import threading
 import time
 
 from . import cli_sessions, gpx
+from .faults import FaultPlan, MODES
 from .core import Configuration, Coordinate, LiveRoute, route_length
 
 FORMAT = 1
@@ -54,6 +55,12 @@ def parser():
             p.add_argument("--speed", type=float, help="metres per second")
             p.add_argument("--passes", type=int)
             p.add_argument("--seed", type=int)
+            p.add_argument("--fault", choices=tuple(MODES), default="off")
+            p.add_argument("--fault-start", type=float, default=5)
+            p.add_argument("--fault-duration", type=float, default=3)
+            p.add_argument("--fault-count", type=int, default=1)
+            p.add_argument("--fault-offset", type=float, default=30)
+            p.add_argument("--fault-interval", type=float, default=3)
             p.add_argument("--allow-return", action="store_true", help="allow the return leg for an open GPX")
     return root
 
@@ -148,6 +155,13 @@ def run_foreground(options, device, bridge, config, session, emit, cancel, deadl
     kind, serial = device.split(":", 1)
     is_route = options.command == "play"
     seed = options.seed if is_route and options.seed is not None else secrets.randbits(63)
+    plan = FaultPlan()
+    if is_route and options.fault != "off":
+        if options.seed is None:
+            seed = secrets.randbits(32)
+        plan = FaultPlan(options.fault, seed, options.fault_start, options.fault_duration,
+                         options.fault_count, options.fault_offset, options.fault_interval)
+        plan.check_backend(kind)
     route = LiveRoute(config, seed, 0, 1) if is_route else None
     point = route.point if route else config.point
     tick = 1.0 if kind == "harmony" else .5
@@ -171,6 +185,7 @@ def run_foreground(options, device, bridge, config, session, emit, cancel, deadl
             now = time.monotonic()
             if now >= deadline:
                 raise TimeoutError("Playback deadline exceeded.")
+            previous = elapsed
             if sent:
                 if not instant and now - last < tick:
                     cancel.wait(min(.05, tick - (now - last)))
@@ -179,17 +194,29 @@ def run_foreground(options, device, bridge, config, session, emit, cancel, deadl
                 elapsed += step
                 if route is None and elapsed >= options.duration:
                     break
-                if route:
-                    point = route.advance(step)
-            if route or not sent:
+                if route and not route.finished:
+                    delta = plan.step(previous, elapsed)
+                    if delta > 0:
+                        point = route.advance(delta)
+            decision = plan.decide(point, previous, elapsed, seed, bool(route and route.finished))
+            if (route or not sent) and decision.attempted is not None:
                 wrote = True
-                bridge.set(serial, point)
-                emit("sample", device=device, elapsed=elapsed, **asdict(point))
+                try:
+                    bridge.set(serial, decision.attempted)
+                except Exception:
+                    if plan.mode != "off":
+                        emit("write", device=device, **decision.record(seed, "failed"))
+                    raise
+                if plan.mode != "off":
+                    emit("write", device=device, **decision.record(seed, "sent"))
+                emit("sample", device=device, elapsed=elapsed, **asdict(decision.attempted))
                 if sent == 0:
                     now = time.monotonic()
+            elif decision.attempted is None:
+                emit("write", device=device, **decision.record(seed, "skipped"))
             sent += 1
             last = now
-            if route and route.finished or not route and (instant or options.duration == 0):
+            if route and route.finished and decision.attempted is not None or not route and (instant or options.duration == 0):
                 break
             if instant and sent > 100_000:
                 raise ValueError("Dry run exceeds 100000 samples. Reduce repetitions or increase speed.")

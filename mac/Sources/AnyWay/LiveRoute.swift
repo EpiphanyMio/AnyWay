@@ -22,10 +22,12 @@ struct LiveRoute {
     private let separated: Bool
     private let intervalMultiplier: Double
     private var speedOffset = 0.0
+    private var seededJitter: MotionRandom?
 
-    init(configuration: RouteConfiguration, seed: UInt64, index: Int, count: Int) {
+    init(configuration: RouteConfiguration, seed: UInt64, index: Int, count: Int, reproducible: Bool = false) {
         self.configuration = configuration
         self.seed = seed
+        seededJitter = reproducible ? MotionRandom(seed: seed ^ 0x518df25b) : nil
         separated = count > 1
         angle = 2 * .pi * Double(index) / Double(count)
         intervalMultiplier = count > 1 ? 0.96 + 0.08 * Double(index) / Double(count - 1) : 1
@@ -61,7 +63,8 @@ struct LiveRoute {
     mutating func advance(seconds: Double) -> Coordinate {
         guard !finished else { return point }
         let jitter = max(separated ? 0.02 : 0, configuration.jitterPercent / 100)
-        speedOffset = 0.8 * speedOffset + 0.2 * Double.random(in: -jitter...jitter)
+        let noise = (seededJitter?.unit()).map { (2 * $0 - 1) * jitter } ?? Double.random(in: -jitter...jitter)
+        speedOffset = 0.8 * speedOffset + 0.2 * noise
         point = stepper.advance(meters: motion.advance(seconds: seconds, speedMultiplier: 1 + speedOffset))
         if stepper.isFinished {
             lap += 1

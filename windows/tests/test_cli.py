@@ -86,6 +86,22 @@ class CliTests(unittest.TestCase):
         self.invoke("play", self.route, "--timeout", .04, expected=4)
         self.device.clear.assert_called_once()
 
+    def test_play_with_injected_faults_returns_to_route(self):
+        def run(fault):
+            events = self.invoke("play", self.route, "--dry-run", "--seed", "42", "--fault", fault,
+                                 "--fault-start", 1, "--fault-duration", 2, "--passes", 5)
+            return [e for e in events if e["event"] == "write"]
+        skip, freeze, spike = run("skip"), run("freeze"), run("spike")
+        for timeline in [skip, freeze]:
+            self.assertEqual([e["elapsed"] for e in timeline if e["result"] == "skipped"], [1, 1.5, 2, 2.5])
+            self.assertEqual(timeline[-1]["result"], "sent")
+        self.assertGreater(freeze[-1]["elapsed"], skip[-1]["elapsed"])
+        self.assertEqual(freeze[2]["theoretical"], freeze[4]["theoretical"])
+        self.assertNotEqual(skip[2]["theoretical"], skip[4]["theoretical"])
+        self.assertNotEqual(spike[2]["attempted"], spike[2]["theoretical"])
+        self.assertEqual(spike[6]["attempted"], spike[6]["theoretical"])
+        self.invoke("play", self.route, "--dry-run", "--fault", "spike", "--fault-count", 300, expected=2)
+
     def test_exclusive_lock_and_two_process_control(self):
         with cli_sessions.device_lock("ios:example"):
             self.invoke("clear", expected=3)

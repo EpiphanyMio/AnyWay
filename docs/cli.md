@@ -20,3 +20,11 @@ anyway-cli clear --device android:SERIAL
 - `--timeout` is a cooperative deadline in seconds (3600 for play, 90 otherwise). Discovery and in-flight bridge operations have their own timeouts. Cleanup can extend past the deadline.
 
 `--json` prints one JSON object per line to stdout with `formatVersion: 1` and an `event` field. Diagnostics go to stderr. Events include `devices`, `started`, `sample`, `finished`, `acknowledged`, `cleared` and `error`. Exit codes are 0 success, 2 input, 3 target or session, 4 bridge or timeout, 5 cleanup failure and 130 interrupted.
+
+### Repeatable faults
+
+```powershell
+anyway-cli play route.json --dry-run --json --seed 42 --fault spike --fault-start 5 --fault-duration 2 --fault-count 3 --fault-offset 30
+```
+
+Choose `off`, `skip`, `freeze`, `spike` or `coarse`. The last mode uses `--fault-interval` (1–10 seconds). Enabled modes add write events with theoretical and attempted points, result and seed. See [fault timing and limits](faults.md).

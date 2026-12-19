@@ -1,6 +1,8 @@
 """Platform independent route, pace and Mac-compatible configuration logic."""
 from __future__ import annotations
 
+from .language import tr
+
 from dataclasses import asdict, dataclass, field
 import json
 import math
@@ -17,7 +19,7 @@ class Coordinate:
     def __post_init__(self):
         if not (math.isfinite(self.latitude) and -90 <= self.latitude <= 90
                 and math.isfinite(self.longitude) and -180 <= self.longitude <= 180):
-            raise ValueError("纬度须在 -90～90，经度须在 -180～180。")
+            raise ValueError(tr("纬度须在 -90～90，经度须在 -180～180。"))
 
     def distance(self, other: Coordinate) -> float:
         lat1, lat2 = math.radians(self.latitude), math.radians(other.latitude)
@@ -35,7 +37,7 @@ class Coordinate:
         """Great-circle displacement in the local east/north frame, even at a pole."""
         length = math.hypot(east, north)
         if not math.isfinite(length):
-            raise ValueError("位置偏移必须是有限数。")
+            raise ValueError(tr("位置偏移必须是有限数。"))
         if length == 0:
             return self
         angle = length / EARTH
@@ -66,11 +68,11 @@ def parse_points(text: str) -> list[Coordinate]:
             lat, lon = raw.split(",")
             points.append(Coordinate(float(lat), float(lon)))
         except (ValueError, TypeError) as exc:
-            raise ValueError(f"第 {number} 行格式有误。每行输入：纬度,经度") from exc
+            raise ValueError(tr("第 {0} 行格式有误。每行输入：纬度,经度", number)) from exc
     if len(points) < 2:
-        raise ValueError("路径至少需要两个坐标点。")
+        raise ValueError(tr("路径至少需要两个坐标点。"))
     if len(points) > 10_000:
-        raise ValueError("路径最多支持 10000 个点。")
+        raise ValueError(tr("路径最多支持 10000 个点。"))
     return points
 
 
@@ -84,13 +86,13 @@ def route_length(points: list[Coordinate]) -> float:
 
 def pace_to_speed(minutes: int, seconds: int) -> float:
     if minutes < 0 or not 0 <= seconds <= 59 or minutes * 60 + seconds <= 0:
-        raise ValueError("耗时格式有误。")
+        raise ValueError(tr("耗时格式有误。"))
     return 1000 / (minutes * 60 + seconds)
 
 
 def speed_to_pace(speed: float) -> tuple[int, int]:
     if not math.isfinite(speed) or speed <= 0:
-        raise ValueError("速度须大于 0。")
+        raise ValueError(tr("速度须大于 0。"))
     total = max(1, round(1000 / speed))
     return divmod(total, 60)
 
@@ -102,7 +104,7 @@ _WIRE_PRESET = {wire: preset for preset, wire in PRESET_WIRE.items()}
 
 def preset_from_wire(value: str) -> str:
     if not isinstance(value, str) or value not in _WIRE_PRESET:
-        raise ValueError("无法识别此速度预设。")
+        raise ValueError(tr("无法识别此速度预设。"))
     return _WIRE_PRESET[value]
 
 
@@ -122,7 +124,7 @@ class DynamicPlan:
 
     def validate_identifiers(self):
         if self.mode not in ("automatic", "custom") or not isinstance(self.preset, str) or self.preset not in PRESET_WIRE:
-            raise ValueError("动态速度方案无效。")
+            raise ValueError(tr("动态速度方案无效。"))
 
     def validate(self, speed: float):
         self.validate_identifiers()
@@ -131,12 +133,12 @@ class DynamicPlan:
             and 60 <= self.lowPaceSeconds <= 3600 and self.lowPaceSeconds > 1000 / speed
             and math.isfinite(self.recoverySeconds) and 5 <= self.recoverySeconds <= 300
         ):
-            raise ValueError("自定义动态速度：间隔须为 0.1～20 公里，低速段速度须低于基准速度，持续 5～300 秒。")
+            raise ValueError(tr("自定义动态速度：间隔须为 0.1～20 公里，低速段速度须低于基准速度，持续 5～300 秒。"))
 
 
 @dataclass
 class Configuration:
-    name: str = "我的路线"
+    name: str = tr("我的路线")
     point: Coordinate = Coordinate(39.9042, 116.4074)
     route: list[Coordinate] = field(default_factory=list)
     speedMetersPerSecond: float = 5.0
@@ -149,16 +151,16 @@ class Configuration:
 
     def validate(self):
         if self.schemaVersion != 1:
-            raise ValueError("不支持此配置文件版本。")
+            raise ValueError(tr("不支持此配置文件版本。"))
         if not self.name.strip():
-            raise ValueError("请填写配置名称。")
+            raise ValueError(tr("请填写配置名称。"))
         if len(self.route) > 10_000:
-            raise ValueError("路径最多支持 10000 个点。")
+            raise ValueError(tr("路径最多支持 10000 个点。"))
         if not (math.isfinite(self.speedMetersPerSecond) and self.speedMetersPerSecond > 0
                 and math.isfinite(self.jitterPercent) and 0 <= self.jitterPercent <= 100
                 and type(self.passes) is int and 1 <= self.passes <= 1000
                 and math.isfinite(self.pathVariationMeters) and 0 <= self.pathVariationMeters <= 20):
-            raise ValueError("速度、抖动、重复次数或路线偏移参数无效。")
+            raise ValueError(tr("速度、抖动、重复次数或路线偏移参数无效。"))
         self.dynamicSpeedPlan.validate_identifiers()
         if self.dynamicSpeed:
             self.dynamicSpeedPlan.validate(self.speedMetersPerSecond)
@@ -173,7 +175,7 @@ class Configuration:
     def from_json(cls, text: str) -> Configuration:
         raw = json.loads(text)
         if not isinstance(raw, dict):
-            raise ValueError("配置须是 JSON 对象。")
+            raise ValueError(tr("配置须是 JSON 对象。"))
         data = {key: raw[key] for key in ("schemaVersion", "name", "point", "route",
                 "speedMetersPerSecond", "jitterPercent", "passes")}
         data["point"] = Coordinate(**data["point"])
@@ -182,7 +184,7 @@ class Configuration:
         data["dynamicSpeed"] = raw.get("dynamicSpeed", False)
         plan = raw.get("dynamicSpeedPlan", {})
         if not isinstance(plan, dict):
-            raise ValueError("动态速度方案无效。")
+            raise ValueError(tr("动态速度方案无效。"))
         if "preset" in plan:
             plan["preset"] = preset_from_wire(plan["preset"])
         data["dynamicSpeedPlan"] = DynamicPlan(**plan)
@@ -193,12 +195,12 @@ class Configuration:
 
 def generate_track(start: Coordinate, end: Coordinate, side: str, target: float = 400) -> list[Coordinate]:
     if side not in ("left", "right"):
-        raise ValueError("环路方向无效。")
+        raise ValueError(tr("环路方向无效。"))
     if not math.isfinite(target) or not 10 <= target <= 100_000:
-        raise ValueError("目标周长须为 10～100000 米。")
+        raise ValueError(tr("目标周长须为 10～100000 米。"))
     straight = start.distance(end)
     if straight < .1 or target - 2 * straight < .01:
-        raise ValueError("直边至少 0.1 米，周长需比两倍直边至少多 0.01 米。")
+        raise ValueError(tr("直边至少 0.1 米，周长需比两倍直边至少多 0.01 米。"))
     lat1, lat2 = map(math.radians, (start.latitude, end.latitude))
     delta = math.radians(end.longitude - start.longitude)
     bearing = math.atan2(math.sin(delta) * math.cos(lat2),
@@ -231,14 +233,14 @@ def generate_track(start: Coordinate, end: Coordinate, side: str, target: float 
             high = radius
     points = path((low + high) / 2)
     if abs(route_length(points) - target) > .01:
-        raise ValueError("无法在指定位置生成所选周长的环路。")
+        raise ValueError(tr("无法在指定位置生成所选周长的环路。"))
     return points
 
 
 class RouteStepper:
     def __init__(self, points: list[Coordinate], variation: float, seed: int, offset=(0.0, 0.0)):
         if len(points) < 2:
-            raise ValueError("路径至少需要两个点。")
+            raise ValueError(tr("路径至少需要两个点。"))
         self.points, self.variation, self.seed = points, variation, seed
         self.total = route_length(points)
         self.offset = offset

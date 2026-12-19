@@ -15,36 +15,36 @@ struct GPXImportView: View {
         let points = document.segments[selected]
         let open = points.first != points.last
         VStack(alignment: .leading, spacing: 16) {
-            Text("导入 GPX").font(.title2.bold())
+            Text(L("导入 GPX")).font(.title2.bold())
             if document.segments.count > 1 {
-                Picker("选择分段", selection: $selected) {
+                Picker(L("选择分段"), selection: $selected) {
                     ForEach(document.segments.indices, id: \.self) { index in
-                        Text("第 \(index + 1) 段 · \(document.segments[index].count) 个点").tag(index)
+                        Text(L("第 {0} 段 · {1} 个点", "\(index + 1)", "\(document.segments[index].count)")).tag(index)
                     }
                 }.pickerStyle(.menu)
-                Text("只导入所选分段，不连接其他分段。")
+                Text(L("只导入所选分段，不连接其他分段。"))
             }
             if let first = points.first, let last = points.last {
-                Text("\(points.count) 个点 · WGS-84").font(.headline)
+                Text(L("{0} 个点 · WGS-84", "\(points.count)")).font(.headline)
                 Text(first.simctlArgument).font(.callout.monospaced()).textSelection(.enabled)
                 if points.count > 1 {
                     Text(last.simctlArgument).font(.callout.monospaced()).textSelection(.enabled)
                 }
             }
             if document.hasMetadata {
-                Text("仅导入坐标。时间、海拔和其他元数据不会保存或控制速度。")
+                Text(L("仅导入坐标。时间、海拔和其他元数据不会保存或控制速度。"))
             }
             if open {
-                Text("这是开放轨迹。播放时将从终点直线返回起点。导出 GPX 时仍保留原点序。")
+                Text(L("这是开放轨迹。播放时将从终点直线返回起点。导出 GPX 时仍保留原点序。"))
                     .fontWeight(.medium)
             } else {
-                Text(points.count == 1 ? "此分段将作为单点导入。" : "此分段已闭合。")
+                Text(points.count == 1 ? L("此分段将作为单点导入。") : L("此分段已闭合。"))
             }
-            Text("将替换当前编辑的坐标，原文件保持不变。").font(.footnote).foregroundStyle(.secondary)
+            Text(L("将替换当前编辑的坐标，原文件保持不变。")).font(.footnote).foregroundStyle(.secondary)
             HStack {
-                Button("取消", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(open ? "确认回程并导入" : "导入坐标") {
+                Button(open ? L("确认回程并导入") : L("导入坐标")) {
                     apply(points)
                     dismiss()
                 }

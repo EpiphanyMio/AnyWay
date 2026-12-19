@@ -22,6 +22,8 @@ if __name__ == "__main__":
     assert subsystem(folder / "AnyWayBridge.exe") == 3, "bridge needs standard I/O"
     assert subsystem(folder / "anyway-cli.exe") == 3, "CLI needs standard I/O"
     assert (folder / "runtime").is_dir(), "shared runtime is missing"
+    catalog = json.loads((folder / "runtime/anyway/Localizations.json").read_text(encoding="utf-8"))
+    assert catalog.get("设置") == "Settings", "missing translations"
     notes = json.loads((folder / "runtime" / "RELEASE_NOTES.json").read_text(encoding="utf-8"))
     version = (folder / "runtime" / "VERSION").read_text(encoding="utf-8").strip()
     assert notes["version"] == version, "bundled release notes do not match VERSION"

@@ -16,10 +16,10 @@ struct RouteEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("方案名称", text: $model.options.name)
-                    Picker("编辑方式", selection: $model.options.editorMode) {
-                        Text("地图绘制").tag(0)
-                        Text("坐标文本").tag(1)
+                    TextField(L("方案名称"), text: $model.options.name)
+                    Picker(L("编辑方式"), selection: $model.options.editorMode) {
+                        Text(L("地图绘制")).tag(0)
+                        Text(L("坐标文本")).tag(1)
                     }
                     .pickerStyle(.segmented)
                     if model.options.editorMode == 1 {
@@ -28,74 +28,74 @@ struct RouteEditor: View {
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                             .frame(minHeight: 116)
-                            .accessibilityLabel("路径坐标文本")
-                        Button("应用到地图") {
+                            .accessibilityLabel(L("路径坐标文本"))
+                        Button(L("应用到地图")) {
                             if model.applyRouteText() { fit(); dismiss() }
                         }
                         .disabled(!model.textPending)
                     } else {
-                        Button("编辑路径点", systemImage: "list.number") { showPointList = true }
+                        Button(L("编辑路径点"), systemImage: "list.number") { showPointList = true }
                             .disabled(model.route.isEmpty || model.textPending)
-                        Button("返回地图绘制", systemImage: "map") { dismiss() }
+                        Button(L("返回地图绘制"), systemImage: "map") { dismiss() }
                     }
-                } header: { Text("路线") } footer: {
-                    Text(model.options.editorMode == 1 ? "每行输入一个纬度,经度。" : "轻点地图添加路径点，长按路径点拖动。每次结束时回到起点。")
+                } header: { Text(L("路线")) } footer: {
+                    Text(model.options.editorMode == 1 ? L("每行输入一个纬度,经度。") : L("轻点地图添加路径点，长按路径点拖动。每次结束时回到起点。"))
                         .contentTransition(.opacity)
                 }
 
                 Section {
-                    decimal("目标周长（米）", value: $model.perimeter)
-                    Picker("展开方向", selection: $model.trackSide) {
+                    decimal(L("目标周长（米）"), value: $model.perimeter)
+                    Picker(L("展开方向"), selection: $model.trackSide) {
                         ForEach(TrackSide.allCases) { Text($0.title).tag($0) }
                     }
-                    Button("由两个端点生成环路") {
+                    Button(L("由两个端点生成环路")) {
                         if model.generateTrack() { fit(); dismiss() }
                     }
                     .disabled(!model.editable)
-                } header: { Text("闭合环路生成器") } footer: {
-                    Text("选直边的两个端点，直边须短于目标周长的一半。")
+                } header: { Text(L("闭合环路生成器")) } footer: {
+                    Text(L("选直边的两个端点，直边须短于目标周长的一半。"))
                 }
 
-                Section("移动参数") {
-                    decimal("速度（米/秒）", value: $model.options.speed)
+                Section(L("移动参数")) {
+                    decimal(L("速度（米/秒）"), value: $model.options.speed)
                     HStack {
-                        Text("每公里耗时")
+                        Text(L("每公里耗时"))
                         Spacer()
-                        numeric("分", value: paceBinding(minutes: true), width: 42)
-                        Text("分").foregroundStyle(.secondary)
-                        numeric("秒", value: paceBinding(minutes: false), width: 34)
-                        Text("秒").foregroundStyle(.secondary)
+                        numeric(L("分"), value: paceBinding(minutes: true), width: 42)
+                        Text(L("分")).foregroundStyle(.secondary)
+                        numeric(L("秒"), value: paceBinding(minutes: false), width: 34)
+                        Text(L("秒")).foregroundStyle(.secondary)
                     }
-                    decimal("速度抖动（±%）", value: $model.options.jitter)
-                    TextField("重复次数", text: $model.options.passes).keyboardType(.numberPad)
-                        .labeled("重复次数")
-                    decimal("路线偏移上限（米）", value: $model.options.variation)
+                    decimal(L("速度抖动（±%）"), value: $model.options.jitter)
+                    TextField(L("重复次数"), text: $model.options.passes).keyboardType(.numberPad)
+                        .labeled(L("重复次数"))
+                    decimal(L("路线偏移上限（米）"), value: $model.options.variation)
                 }
 
-                Section("动态速度") {
-                    Toggle("动态速度", isOn: $model.options.dynamic)
+                Section(L("动态速度")) {
+                    Toggle(L("动态速度"), isOn: $model.options.dynamic)
                     if model.options.dynamic {
-                        Picker("配置方式", selection: $model.options.dynamicMode) {
+                        Picker(L("配置方式"), selection: $model.options.dynamicMode) {
                             ForEach(DynamicSpeedMode.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         if model.options.dynamicMode == .automatic {
-                            Picker("自动范例", selection: $model.options.preset) {
+                            Picker(L("自动范例"), selection: $model.options.preset) {
                                 ForEach(DynamicSpeedPreset.allCases, id: \.self) { Text($0.title).tag($0) }
                             }
                             Text(model.options.preset.description)
                                 .foregroundStyle(.secondary)
                                 .contentTransition(.opacity)
                         } else {
-                            decimal("低速间隔（公里）", value: $model.options.interval)
+                            decimal(L("低速间隔（公里）"), value: $model.options.interval)
                             HStack {
-                                Text("低速段每公里耗时")
+                                Text(L("低速段每公里耗时"))
                                 Spacer()
-                                numeric("低速分钟", value: $model.options.lowMinutes, width: 42)
-                                Text("分").foregroundStyle(.secondary)
-                                numeric("低速秒数", value: $model.options.lowSeconds, width: 34)
-                                Text("秒").foregroundStyle(.secondary)
+                                numeric(L("低速分钟"), value: $model.options.lowMinutes, width: 42)
+                                Text(L("分")).foregroundStyle(.secondary)
+                                numeric(L("低速秒数"), value: $model.options.lowSeconds, width: 34)
+                                Text(L("秒")).foregroundStyle(.secondary)
                             }
-                            decimal("低速持续（秒）", value: $model.options.duration)
+                            decimal(L("低速持续（秒）"), value: $model.options.duration)
                         }
                     }
                 }
@@ -111,9 +111,9 @@ struct RouteEditor: View {
             .animation(sectionMotion, value: model.options.dynamicMode)
             .animation(sectionMotion, value: model.options.preset)
             .animation(sectionMotion, value: model.message)
-            .navigationTitle("路线编辑")
+            .navigationTitle(L("路线编辑"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("完成")) { dismiss() } } }
             .onAppear(perform: readPace)
             .onChange(of: model.options.speed) { _, _ in readPace() }
             .navigationDestination(isPresented: $showPointList) {
@@ -121,10 +121,10 @@ struct RouteEditor: View {
                     Button {
                         editingPoint = index
                     } label: {
-                        LabeledContent("路径点 \(index + 1)", value: point.simctlArgument)
+                        LabeledContent(L("路径点 {0}", "\(index + 1)"), value: point.simctlArgument)
                     }
                 }
-                .navigationTitle("路径点")
+                .navigationTitle(L("路径点"))
             }
             .sheet(isPresented: Binding(get: { editingPoint != nil },
                                         set: { if !$0 { editingPoint = nil } })) {

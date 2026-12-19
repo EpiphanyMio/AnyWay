@@ -49,7 +49,7 @@ struct PlaceResult: Identifiable, Sendable {
         #endif
         guard let coordinate = try? Coordinate(latitude: location.latitude, longitude: location.longitude) else { return nil }
         let category = mapItem.pointOfInterestCategory?.rawValue.replacingOccurrences(of: "MKPOICategory", with: "") ?? ""
-        self.init(name: mapItem.name ?? "未命名地点", subtitle: [category, address].filter { !$0.isEmpty }.joined(separator: " · "),
+        self.init(name: mapItem.name ?? L("未命名地点"), subtitle: [category, address].filter { !$0.isEmpty }.joined(separator: " · "),
                   coordinate: coordinate)
     }
 }
@@ -60,7 +60,7 @@ final class PlaceSearchController: ObservableObject {
     @Published var query = ""
     @Published private(set) var results: [PlaceResult] = []
     @Published private(set) var selected: PlaceResult?
-    @Published private(set) var message = "城市、地址、地标或 WGS-84 纬度, 经度"
+    @Published private(set) var message = L("城市、地址、地标或 WGS-84 纬度, 经度")
     @Published private(set) var isSearching = false
     @Published private(set) var focusRevision = 0
     @Published private(set) var history: [String]
@@ -98,7 +98,7 @@ final class PlaceSearchController: ObservableObject {
         historySelection = nil
         if fromHistory { return }
         invalidate()
-        message = "城市、地址、地标或 WGS-84 纬度, 经度"
+        message = L("城市、地址、地标或 WGS-84 纬度, 经度")
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         typingTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 450_000_000)
@@ -112,7 +112,7 @@ final class PlaceSearchController: ObservableObject {
         invalidate()
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            message = "请输入地点或 WGS-84 纬度, 经度。"
+            message = L("请输入地点或 WGS-84 纬度, 经度。")
             return nil
         }
         do {
@@ -122,13 +122,13 @@ final class PlaceSearchController: ObservableObject {
                 return nil
             }
         } catch {
-            message = "坐标格式为 WGS-84 纬度, 经度。\(error.localizedDescription)"
+            message = L("坐标格式为 WGS-84 纬度, 经度。{0}", "\(error.localizedDescription)")
             return nil
         }
         if recordHistory { remember(text) }
         let request = requestNumber
         isSearching = true
-        message = "正在搜索“\(text)”…"
+        message = L("正在搜索“{0}”…", "\(text)")
         active = Task { [weak self, lookup] in
             do {
                 let found = try await lookup(text)
@@ -137,7 +137,7 @@ final class PlaceSearchController: ObservableObject {
             } catch {
                 guard let self, request == self.requestNumber else { return }
                 self.isSearching = false
-                self.message = "搜索失败：\(error.localizedDescription)"
+                self.message = L("搜索失败：{0}", "\(error.localizedDescription)")
             }
         }
         return active
@@ -148,14 +148,14 @@ final class PlaceSearchController: ObservableObject {
         selected = found.first
         if selected != nil { focusRevision += 1 }
         isSearching = false
-        message = found.isEmpty ? "没有找到匹配地点。" : "找到 \(found.count) 个地点。"
+        message = found.isEmpty ? L("没有找到匹配地点。") : L("找到 {0} 个地点。", "\(found.count)")
     }
 
     func select(_ result: PlaceResult) {
         remember(query)
         selected = result
         focusRevision += 1
-        message = "已选择“\(result.name)”。"
+        message = L("已选择“{0}”。", "\(result.name)")
     }
 
     func searchHistoryItem(_ item: String) {

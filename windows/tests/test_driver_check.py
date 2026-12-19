@@ -19,7 +19,7 @@ class DriverCheckTests(unittest.TestCase):
     def test_stopped_service_has_specific_repair_step(self):
         report = DriverReport(windows=True, mobile_service_installed=True,
                               mobile_service_running=False, usb_driver_installed=True)
-        self.assertIn("未运行", report.summary())
+        self.assertRegex(report.summary(), "未运行|not running")
         self.assertIn("services.msc", report.guide_html())
 
     def test_no_apple_usb_does_not_claim_iphone_is_connected(self):
@@ -51,7 +51,7 @@ class DriverCheckTests(unittest.TestCase):
               patch("anyway.driver_check.shutil.which", return_value="winget.exe"),
               patch("anyway.driver_check.subprocess.run",
                     return_value=subprocess.CompletedProcess([], 0, "", "")) as run):
-            self.assertIn("安装完成", install_apple_devices())
+            self.assertRegex(install_apple_devices(), "安装完成|installation complete")
         command = run.call_args.args[0]
         self.assertIn("9NP83LWLPZ9K", command)
         self.assertIn("msstore", command)

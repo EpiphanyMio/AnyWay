@@ -39,7 +39,7 @@ enum DeveloperImage {
 
     static func install(using connection: OpaquePointer, services: OpaquePointer) throws {
         var installed: UnsafeMutablePointer<InstalledCryptexC>?
-        try checkDevice(cryptexd_installed_ddi(connection, services, &installed), "检查开发者组件失败")
+        try checkDevice(cryptexd_installed_ddi(connection, services, &installed), L("检查开发者组件失败"))
         if let installed {
             cryptexd_free_installed_cryptex(installed)
             return
@@ -49,10 +49,10 @@ enum DeveloperImage {
             throw DownloadRequired()
         }
         var assets: OpaquePointer?
-        try checkDevice(cryptex1_assets_load(directory.path, &assets), "读取开发者组件失败")
-        let image = try requireHandle(assets, "读取开发者组件失败")
+        try checkDevice(cryptex1_assets_load(directory.path, &assets), L("读取开发者组件失败"))
+        let image = try requireHandle(assets, L("读取开发者组件失败"))
         defer { cryptex1_assets_free(image) }
-        try checkDevice(cryptexd_install_ddi(connection, services, image, nil), "安装 Apple 开发者组件失败")
+        try checkDevice(cryptexd_install_ddi(connection, services, image, nil), L("安装 Apple 开发者组件失败"))
     }
 
     private static func valid(_ url: URL, digest: String) -> Bool {

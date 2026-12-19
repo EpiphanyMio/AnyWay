@@ -17,7 +17,7 @@ def check():
         directory = Path(name)
         swift = ROOT / "mac/Sources/AnyWay"
         files = [swift / (n + ".swift") for n in
-                 ("GPX", "Route", "MotionProfile", "RouteConfiguration", "LocalPreferences")]
+                 ("Language", "GPX", "Route", "MotionProfile", "RouteConfiguration", "LocalPreferences")]
         binary = directory / "interop"
         subprocess.run(["swiftc", *files, ROOT / "ios/AnyWay/RouteOptions.swift", ROOT / "tests/Interop.swift",
                         "-o", binary], check=True)

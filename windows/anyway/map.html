@@ -53,12 +53,12 @@ function updateNotice() {
 if (typeof QWebChannel === 'function' && window.qt && qt.webChannelTransport) {
   new QWebChannel(qt.webChannelTransport, channel => { bridge = channel.objects.bridge; });
 } else {
-  bridgeMessage='地图选点功能未就绪，请重新打开程序。';
+  bridgeMessage=__MAP_TEXT_0__;
   updateNotice();
 }
 function init() {
   if (!window.L) {
-    bridgeMessage='地图组件加载失败，请重新安装程序。';
+    bridgeMessage=__MAP_TEXT_1__;
     updateNotice();
     return;
   }
@@ -71,7 +71,7 @@ function init() {
     .on('loading', () => { failedTiles=0; })
     .on('tileerror', () => { failedTiles++; })
     .on('load', () => {
-      tileMessage=failedTiles ? '未能加载部分或全部底图，请检查网络是否可访问 OpenStreetMap。' : '';
+      tileMessage=failedTiles ? __MAP_TEXT_2__ : '';
       updateNotice();
     })
     .addTo(map);
@@ -123,7 +123,7 @@ function draw(points, preview, single, search, fit, editable) {
     });
   });
   if(singleLayer)map.removeLayer(singleLayer);if(searchLayer)map.removeLayer(searchLayer);
-  if(single)singleLayer=L.circleMarker([single.latitude,single.longitude],{radius:8,color:'#9333ea'}).bindTooltip('单点定位').addTo(map);
+  if(single)singleLayer=L.circleMarker([single.latitude,single.longitude],{radius:8,color:'#9333ea'}).bindTooltip(__MAP_TEXT_3__).addTo(map);
   if(search)searchLayer=L.circleMarker([search.latitude,search.longitude],{radius:7,color:'#4165ab',fillOpacity:.9}).addTo(map);
   if(fit&&points.length)map.fitBounds(L.latLngBounds(points.map(p=>[p.latitude,p.longitude])).pad(.2),{maxZoom:16});
 }

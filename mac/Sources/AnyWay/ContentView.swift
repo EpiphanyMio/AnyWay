@@ -8,6 +8,7 @@ struct ContentView: View {
     @StateObject private var updateChecker = UpdateChecker()
     @AppStorage("restoreLastRoute") private var restoreLastRoute = true
     @AppStorage("autoRefreshDevices") private var autoRefreshDevices = true
+    @AppStorage("language") private var language = "system"
     @AppStorage("appearanceMode") private var appearanceMode = "system"
     @AppStorage("hasAcknowledgedResearchNotice") private var hasAcknowledgedResearchNotice = false
     @AppStorage("lastShownReleaseVersion") private var lastShownReleaseVersion = ""
@@ -19,7 +20,7 @@ struct ContentView: View {
     @State private var showingWirelessGuide = false
     @State private var showingWirelessSetup = false
     @State private var wirelessGuideDontShowAgain = false
-    @State private var name = "我的路线"
+    @State private var name = L("我的路线")
     @State private var latitude = "39.9042"
     @State private var longitude = "116.4074"
     @State private var points: [Coordinate] = []
@@ -57,7 +58,7 @@ struct ContentView: View {
     @State private var hasLoadedDraft = false
     @State private var hasSavedDraft = false
 
-    private let accent = Color.teal
+    private let accent = Color.indigo
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,7 +69,7 @@ struct ContentView: View {
             Divider()
             HStack(alignment: .top, spacing: 18) {
                 mapPanel
-                sidebar.frame(width: 310)
+                sidebar.frame(width: AppLanguage.code == "en" ? 366 : 326)
             }
             .padding(20)
             Divider()
@@ -81,7 +82,7 @@ struct ContentView: View {
                         .textSelection(.enabled)
                     Spacer()
                 }
-                Text("仅在获授权的设备上测试。结束后请清除模拟定位。")
+                Text(L("仅在获授权的设备上测试。结束后请清除模拟定位。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -101,7 +102,7 @@ struct ContentView: View {
                     editorMode = 0
                     syncRouteText()
                     fitRevision += 1
-                    controller.status = "已导入 GPX，共 \(path.count) 个点。"
+                    controller.status = L("已导入 GPX，共 {0} 个点。", "\(path.count)")
                 }
             }
         }
@@ -153,27 +154,27 @@ struct ContentView: View {
             wirelessGuideDontShowAgain = false
         }) { wirelessGuideSheet }
         .sheet(item: $controller.developerModeGuideDevice) { developerModeGuideSheet($0) }
-        .alert("检查更新", isPresented: Binding(
+        .alert(L("检查更新"), isPresented: Binding(
             get: { updateMessage != nil },
             set: { if !$0 { updateMessage = nil } })) {
-                Button("确定") { updateMessage = nil }
+                Button(L("确定")) { updateMessage = nil }
             } message: {
                 Text(updateMessage ?? "")
             }
-        .alert("未能通过 IP 连接 iPhone", isPresented: Binding(
+        .alert(L("未能通过 IP 连接 iPhone"), isPresented: Binding(
             get: { controller.ipConnectionError != nil },
             set: { if !$0 { controller.ipConnectionError = nil } })) {
-                Button("确定") { controller.ipConnectionError = nil }
+                Button(L("确定")) { controller.ipConnectionError = nil }
             } message: {
-                Text((controller.ipConnectionError ?? "") + "\n\n也可以在 iPhone 的“设置 → 个人热点”打开“允许其他人加入”，让 Mac 连接该热点，再点击“刷新”。")
+                Text((controller.ipConnectionError ?? "") + L("\n\n也可以在 iPhone 的“设置 → 个人热点”打开“允许其他人加入”，让 Mac 连接该热点，再点击“刷新”。"))
             }
-        .alert("使用须知", isPresented: $showingResearchNotice) {
-            Button("我已知悉") {
+        .alert(L("使用须知"), isPresented: $showingResearchNotice) {
+            Button(L("我已知悉")) {
                 hasAcknowledgedResearchNotice = true
                 if autoRefreshDevices { controller.refresh() }
             }
         } message: {
-            Text("模拟位置可能影响本机其他应用。请仅在获授权的设备上进行开发与测试，结束后清除定位并核对实际位置。")
+            Text(L("模拟位置可能影响本机其他应用。请仅在获授权的设备上进行开发与测试，结束后清除定位并核对实际位置。"))
         }
     }
 
@@ -187,16 +188,16 @@ struct ContentView: View {
 
     private var releaseNotesSheet: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("AnyWay \(updateChecker.currentVersion) 更新内容").font(.title2.bold())
+            Text(L("AnyWay {0} 更新内容", "\(updateChecker.currentVersion)")).font(.title2.bold())
             if let notes = ReleaseNotes.load(currentVersion: updateChecker.currentVersion) {
-                Text("重大更新").font(.headline)
+                Text(L("重大更新")).font(.headline)
                 ForEach(notes.highlights, id: \.self) { Text("• \($0)") }
-                Text("问题修复").font(.headline)
+                Text(L("问题修复")).font(.headline)
                 ForEach(notes.fixes, id: \.self) { Text("• \($0)") }
             }
             HStack {
                 Spacer()
-                Button("开始使用") { showingReleaseNotes = false }
+                Button(L("开始使用")) { showingReleaseNotes = false }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -207,16 +208,16 @@ struct ContentView: View {
 
     private func developerModeGuideSheet(_ device: LocationDevice) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("在 iPhone 上开启开发者模式").font(.title2.bold())
-            Text("已尝试为 \(device.name) 显示开发者模式开关。请在手机上完成以下操作：")
-            Text("1. 解锁 iPhone，打开“设置 → 隐私与安全性 → 开发者模式”。")
-            Text("2. 打开开关并选择“重新启动”。")
-            Text("3. 重启后解锁手机，确认“打开开发者模式”，按提示输入锁屏密码。")
-            Text("4. 回到 AnyWay，点击“刷新”重新连接设备。")
+            Text(L("在 iPhone 上开启开发者模式")).font(.title2.bold())
+            Text(L("已尝试为 {0} 显示开发者模式开关。请在手机上完成以下操作：", "\(device.name)"))
+            Text(L("1. 解锁 iPhone，打开“设置 → 隐私与安全性 → 开发者模式”。"))
+            Text(L("2. 打开开关并选择“重新启动”。"))
+            Text(L("3. 重启后解锁手机，确认“打开开发者模式”，按提示输入锁屏密码。"))
+            Text(L("4. 回到 AnyWay，点击“刷新”重新连接设备。"))
             HStack {
                 Spacer()
-                Button("稍后再说") { controller.developerModeGuideDevice = nil }
-                Button("完成，刷新设备") {
+                Button(L("稍后再说")) { controller.developerModeGuideDevice = nil }
+                Button(L("完成，刷新设备")) {
                     controller.developerModeGuideDevice = nil
                     controller.refresh()
                 }
@@ -229,16 +230,16 @@ struct ContentView: View {
 
     private var wirelessGuideSheet: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("iPhone 无线连接已准备好").font(.title2.bold())
-            Text("拔掉 USB 数据线后，选择以下任一种连接方式：")
-            Text("方案 1：让 Mac 和 iPhone 连接同一个私人局域网。")
-            Text("方案 2：在 iPhone 开启个人热点，让 Mac 连接该热点。")
-            Text("连接后点击“刷新”。局域网搜不到设备时，可在“目标设备”中输入 iPhone 的 Wi-Fi IPv4 地址直连。")
+            Text(L("iPhone 无线连接已准备好")).font(.title2.bold())
+            Text(L("拔掉 USB 数据线后，选择以下任一种连接方式："))
+            Text(L("方案 1：让 Mac 和 iPhone 连接同一个私人局域网。"))
+            Text(L("方案 2：在 iPhone 开启个人热点，让 Mac 连接该热点。"))
+            Text(L("连接后点击“刷新”。局域网搜不到设备时，可在“目标设备”中输入 iPhone 的 Wi-Fi IPv4 地址直连。"))
                 .font(.caption).foregroundStyle(.secondary)
-            Toggle("勾选后不再显示此内容", isOn: $wirelessGuideDontShowAgain)
+            Toggle(L("勾选后不再显示此内容"), isOn: $wirelessGuideDontShowAgain)
             HStack {
                 Spacer()
-                Button("知道了") { showingWirelessGuide = false }
+                Button(L("知道了")) { showingWirelessGuide = false }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -255,22 +256,22 @@ struct ContentView: View {
                 .frame(width: 43, height: 43)
                 .background(accent.gradient, in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 2) {
-                Text("定位模拟器").font(.title2.bold())
-                Text("绘制路径 · 模拟移动 · 保存方案")
+                Text(L("定位模拟器")).font(.title2.bold())
+                Text(L("绘制路径 · 模拟移动 · 保存方案"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Button { showingSettings = true } label: {
-                Label("设置", systemImage: "gearshape")
+                Label(L("设置"), systemImage: "gearshape")
             }
             .keyboardShortcut(",", modifiers: .command)
             Button { importConfiguration() } label: {
-                Label("导入 JSON / GPX", systemImage: "square.and.arrow.down")
+                Label(L("导入 JSON / GPX"), systemImage: "square.and.arrow.down")
             }
             Menu {
-                Button("保存配置 JSON") { saveConfiguration() }
-                Button("导出坐标 GPX") { saveGPX() }
-            } label: { Label("导出", systemImage: "square.and.arrow.up") }.fixedSize()
+                Button(L("保存配置 JSON")) { saveConfiguration() }
+                Button(L("导出坐标 GPX")) { saveGPX() }
+            } label: { Label(L("导出"), systemImage: "square.and.arrow.up") }.fixedSize()
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 16)
@@ -279,31 +280,37 @@ struct ContentView: View {
     private var settingsSheet: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Label("设置", systemImage: "gearshape").font(.title2.bold())
+                Label(L("设置"), systemImage: "gearshape").font(.title2.bold())
                 Spacer()
-                Button("完成") { showingSettings = false }
+                Button(L("完成")) { showingSettings = false }
                     .keyboardShortcut(.defaultAction)
             }
             Divider()
-            Picker("外观", selection: $appearanceMode) {
-                Text("跟随系统").tag("system")
-                Text("浅色").tag("light")
-                Text("深色").tag("dark")
+            Picker(L("语言"), selection: $language) {
+                Text(L("跟随系统")).tag("system")
+                Text("English").tag("en")
+                Text("简体中文").tag("zh")
             }
-            Toggle("启动时恢复上次路线", isOn: $restoreLastRoute)
-            Text("自动记住路径点、未应用的坐标文本和移动参数；关闭后仍保存编辑内容，但启动时不自动载入。")
+            Text(L("重启应用后生效")).font(.caption).foregroundStyle(.secondary)
+            Picker(L("外观"), selection: $appearanceMode) {
+                Text(L("跟随系统")).tag("system")
+                Text(L("浅色")).tag("light")
+                Text(L("深色")).tag("dark")
+            }
+            Toggle(L("启动时恢复上次路线"), isOn: $restoreLastRoute)
+            Text(L("自动记住路径点、未应用的坐标文本和移动参数；关闭后仍保存编辑内容，但启动时不自动载入。"))
                 .font(.caption).foregroundStyle(.secondary)
-            Toggle("启动时自动刷新设备", isOn: $autoRefreshDevices)
+            Toggle(L("启动时自动刷新设备"), isOn: $autoRefreshDevices)
             HStack {
-                Text("当前版本：\(updateChecker.currentVersion)")
+                Text(L("当前版本：{0}", "\(updateChecker.currentVersion)"))
                 Spacer()
-                Button(updateChecker.isChecking ? "正在检查…" : "检查更新") {
+                Button(updateChecker.isChecking ? L("正在检查…") : L("检查更新")) {
                     Task {
                         await updateChecker.check()
                         if let error = updateChecker.lastError {
-                            updateMessage = "无法连接 GitHub：\(error)"
+                            updateMessage = L("无法连接 GitHub：{0}", "\(error)")
                         } else if !updateChecker.hasUpdate {
-                            updateMessage = "当前已是最新版本（\(updateChecker.currentVersion)）。"
+                            updateMessage = L("当前已是最新版本（{0}）。", "\(updateChecker.currentVersion)")
                         }
                     }
                 }
@@ -314,15 +321,15 @@ struct ContentView: View {
             }
             Divider()
             HStack {
-                Text("搜索历史：\(placeSearch.history.count) 条")
+                Text(L("搜索历史：{0} 条", "\(placeSearch.history.count)"))
                 Spacer()
-                Button("清除搜索历史") { placeSearch.clearHistory() }
+                Button(L("清除搜索历史")) { placeSearch.clearHistory() }
                     .disabled(placeSearch.history.isEmpty)
             }
             HStack {
-                Text("上次路线记忆")
+                Text(L("上次路线记忆"))
                 Spacer()
-                Button("清除路线记忆") {
+                Button(L("清除路线记忆")) {
                     RouteDraftStore().clear()
                     hasSavedDraft = false
                 }
@@ -330,21 +337,21 @@ struct ContentView: View {
             }
         }
         .padding(24)
-        .frame(width: 460)
+        .frame(width: 506)
         .onChange(of: updateChecker.latestVersion) { _ in showingUpdateDetails = false }
     }
 
     private func updateBanner(_ version: String) -> some View {
         HStack(spacing: 12) {
-            Label("AnyWay \(version) 已发布", systemImage: "arrow.down.circle")
+            Label(L("AnyWay {0} 已发布", "\(version)"), systemImage: "arrow.down.circle")
                 .font(.callout.weight(.semibold))
             Spacer()
-            Button("查看更新") {
+            Button(L("查看更新")) {
                 startupUpdate = nil
                 showingUpdateDetails = true
                 showingSettings = true
             }
-            Button("稍后") { startupUpdate = nil }
+            Button(L("稍后")) { startupUpdate = nil }
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 8)
@@ -359,12 +366,12 @@ struct ContentView: View {
                 Button {
                     showingUpdateDetails.toggle()
                 } label: {
-                    Label("最新版本：\(version)", systemImage: showingUpdateDetails ? "chevron.down" : "chevron.right")
+                    Label(L("最新版本：{0}", "\(version)"), systemImage: showingUpdateDetails ? "chevron.down" : "chevron.right")
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(showingUpdateDetails ? "收起更新内容" : "展开更新内容")
+                .accessibilityHint(showingUpdateDetails ? L("收起更新内容") : L("展开更新内容"))
                 Spacer()
-                Button(canIgnore ? "忽略本次更新" : "已忽略此版本") {
+                Button(canIgnore ? L("忽略本次更新") : L("已忽略此版本")) {
                     ignoredUpdateVersion = version
                     startupUpdate = nil
                 }
@@ -375,7 +382,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         let notes = updateChecker.releaseNotes
                         if notes.isEmpty {
-                            Text("发布页暂无更新说明。").foregroundStyle(.secondary)
+                            Text(L("发布页暂无更新说明。")).foregroundStyle(.secondary)
                         } else {
                             ForEach(Array(notes.components(separatedBy: .newlines).enumerated()), id: \.offset) { _, line in
                                 let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -393,7 +400,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(height: 160)
-                if let url = updateChecker.releaseURL { Link("打开新版下载页", destination: url) }
+                if let url = updateChecker.releaseURL { Link(L("打开新版下载页"), destination: url) }
             }
         }
     }
@@ -402,13 +409,13 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("地图画布").font(.headline)
-                    Text(selectingSinglePoint ? "单击地图选择单点定位；拖动可移动地图"
-                         : "单击添加路径点；曲线显示当前模拟轨迹")
+                    Text(L("地图画布")).font(.headline)
+                    Text(selectingSinglePoint ? L("单击地图选择单点定位；拖动可移动地图")
+                         : L("单击添加路径点；曲线显示当前模拟轨迹"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("\(points.count) 个点")
+                Text(L("{0} 个点", "\(points.count)"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(accent)
                     .padding(.horizontal, 10)
@@ -430,25 +437,25 @@ struct ContentView: View {
                 guard !textPending, points.indices.contains(index) else { return }
                 points[index] = point
                 syncRouteText()
-                controller.status = "已移动第 \(index + 1) 个路径点。"
+                controller.status = L("已移动第 {0} 个路径点。", "\(index + 1)")
             }) { point in
                 if selectingSinglePoint {
                     latitude = String(point.latitude)
                     longitude = String(point.longitude)
-                    controller.status = "已在地图上选择单点。点击“设置定位”应用到设备。"
+                    controller.status = L("已在地图上选择单点。点击“设置定位”应用到设备。")
                     return
                 }
                 guard !textPending else {
-                    controller.status = "请先点击“应用到地图”，再继续在地图上添加点。"
+                    controller.status = L("请先点击“应用到地图”，再继续在地图上添加点。")
                     return
                 }
                 guard points.count < 10_000 else {
-                    controller.status = "路径最多支持 10000 个点。"
+                    controller.status = L("路径最多支持 10000 个点。")
                     return
                 }
                 points.append(point)
                 syncRouteText()
-                controller.status = "已添加第 \(points.count) 个路径点。"
+                controller.status = L("已添加第 {0} 个路径点。", "\(points.count)")
             }
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary)
@@ -460,10 +467,10 @@ struct ContentView: View {
                     points.removeLast()
                     syncRouteText()
                 } label: {
-                    Label("撤销上一点", systemImage: "arrow.uturn.backward")
+                    Label(L("撤销上一点"), systemImage: "arrow.uturn.backward")
                 }
                 .disabled(points.isEmpty || textPending)
-                Button("清空路线") {
+                Button(L("清空路线")) {
                     points.removeAll()
                     syncRouteText()
                 }
@@ -472,7 +479,7 @@ struct ContentView: View {
                 Button {
                     fitRevision += 1
                 } label: {
-                    Label("适合窗口", systemImage: "arrow.up.left.and.arrow.down.right")
+                    Label(L("适合窗口"), systemImage: "arrow.up.left.and.arrow.down.right")
                 }
                 .disabled(points.isEmpty)
             }
@@ -487,21 +494,21 @@ struct ContentView: View {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("城市、地址、地标或 WGS-84 纬度, 经度", text: $placeSearch.query)
+                TextField(L("城市、地址、地标或 WGS-84 纬度, 经度"), text: $placeSearch.query)
                     .textFieldStyle(.plain)
                     .onSubmit { placeSearch.search() }
                     .onChange(of: placeSearch.query) { _ in placeSearch.queryChanged() }
                 Button { showingSearchHistory = true } label: {
-                    Label("搜索历史", systemImage: "clock.arrow.circlepath")
+                    Label(L("搜索历史"), systemImage: "clock.arrow.circlepath")
                         .labelStyle(.iconOnly)
                 }
                 .buttonStyle(.plain)
-                .help("查看搜索历史")
+                .help(L("查看搜索历史"))
                 .popover(isPresented: $showingSearchHistory, arrowEdge: .bottom) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("搜索历史").font(.headline)
+                        Text(L("搜索历史")).font(.headline)
                         if placeSearch.history.isEmpty {
-                            Text("暂无搜索记录")
+                            Text(L("暂无搜索记录"))
                                 .font(.callout).foregroundStyle(.secondary)
                         } else {
                             ForEach(placeSearch.history, id: \.self) { item in
@@ -515,7 +522,7 @@ struct ContentView: View {
                                 .buttonStyle(.plain)
                             }
                             Divider()
-                            Button("清除历史") { placeSearch.clearHistory() }
+                            Button(L("清除历史")) { placeSearch.clearHistory() }
                                 .buttonStyle(.borderless)
                         }
                     }
@@ -525,7 +532,7 @@ struct ContentView: View {
                 if placeSearch.isSearching {
                     ProgressView().controlSize(.small)
                 }
-                Button("搜索") { placeSearch.search() }
+                Button(L("搜索")) { placeSearch.search() }
                     .buttonStyle(.borderedProminent)
                     .tint(accent)
             }
@@ -570,8 +577,8 @@ struct ContentView: View {
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if placeSearch.selected != nil {
-                    Button("设为单点") { useSelectedAsPoint() }
-                    Button("加入路线") { addSelectedToRoute() }
+                    Button(L("设为单点")) { useSelectedAsPoint() }
+                    Button(L("加入路线")) { addSelectedToRoute() }
                         .disabled(points.count >= 10_000)
                 }
             }
@@ -582,25 +589,25 @@ struct ContentView: View {
     private var sidebar: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                card("目标设备", icon: "iphone.gen3") {
+                card(L("目标设备"), icon: "iphone.gen3") {
                     HStack {
-                        Text("已选 \(controller.selectedDevices.count) 台")
+                        Text(L("已选 {0} 台", "\(controller.selectedDevices.count)"))
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         if controller.devices.filter({ $0.kind == .iphone }).count > 1 {
-                            Button("全选 iPhone") { controller.selectAllIPhones() }
+                            Button(L("全选 iPhone")) { controller.selectAllIPhones() }
                                 .disabled(controller.isBusy)
                         }
                         Button {
                             controller.refresh()
                         } label: {
-                            Label(controller.isRefreshing ? "刷新中…" : "刷新设备", systemImage: "arrow.clockwise")
+                            Label(controller.isRefreshing ? L("刷新中…") : L("刷新设备"), systemImage: "arrow.clockwise")
                         }
                         .disabled(controller.isBusy || controller.isRefreshing)
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         if controller.devices.isEmpty {
-                            Text("没有可用设备").foregroundStyle(.secondary)
+                            Text(L("没有可用设备")).foregroundStyle(.secondary)
                         }
                         ForEach(controller.devices) { device in
                             HStack {
@@ -630,18 +637,18 @@ struct ContentView: View {
                     }
                 }
 
-                card("iPhone 无线连接", icon: "wifi") {
+                card(L("iPhone 无线连接"), icon: "wifi") {
                     HStack {
-                        TextField("iPhone IPv4 地址", text: $iphoneIP)
+                        TextField(L("iPhone IPv4 地址"), text: $iphoneIP)
                             .textFieldStyle(.roundedBorder)
-                        Button("通过 IP 连接") { controller.connectIP(iphoneIP) }
+                        Button(L("通过 IP 连接")) { controller.connectIP(iphoneIP) }
                             .buttonStyle(.borderedProminent)
                             .tint(accent)
                             .disabled(iphoneIP.isEmpty || controller.isBusy)
                     }
                     if !controller.recentIPs.isEmpty {
                         Divider()
-                        Text("最近使用").font(.caption).foregroundStyle(.secondary)
+                        Text(L("最近使用")).font(.caption).foregroundStyle(.secondary)
                         ForEach(controller.recentIPs) { entry in
                             HStack {
                                 Button {
@@ -650,12 +657,12 @@ struct ContentView: View {
                                 } label: {
                                     VStack(alignment: .leading) {
                                         Text(controller.deviceNames[entry.deviceID] ?? "iPhone · " + entry.udid.suffix(8))
-                                        Text(entry.name.isEmpty ? entry.address : "网络：\(entry.name) · \(entry.address)")
+                                        Text(entry.name.isEmpty ? entry.address : L("网络：{0} · {1}", "\(entry.name)", "\(entry.address)"))
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
                                 .buttonStyle(.borderless)
-                                .help("重新连接此 iPhone")
+                                .help(L("重新连接此 iPhone"))
                                 Spacer()
                                 RenameButton(name: controller.deviceNames[entry.deviceID] ?? "", network: (
                                     entry.name, { controller.renameConnection(entry, to: $0) }
@@ -675,19 +682,19 @@ struct ContentView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
                                 .frame(width: 12)
-                            Text("首次无线配对")
+                            Text(L("首次无线配对"))
                             Spacer(minLength: 0)
                         }
                         .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityValue(showingWirelessSetup ? "已展开" : "已收起")
+                    .accessibilityValue(showingWirelessSetup ? L("已展开") : L("已收起"))
                     if showingWirelessSetup {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("用 USB 连接并选中 iPhone，再开启无线连接。")
+                            Text(L("用 USB 连接并选中 iPhone，再开启无线连接。"))
                                 .font(.caption).foregroundStyle(.secondary)
-                            Button("开启无线连接") { controller.prepareWirelessIPhones() }
+                            Button(L("开启无线连接")) { controller.prepareWirelessIPhones() }
                                 .disabled(controller.isBusy || !controller.selectedDevices.contains {
                                     $0.kind == .iphone && $0.isUSB
                                 })
@@ -696,40 +703,40 @@ struct ContentView: View {
                     }
                 }
 
-                card("单点定位", icon: "mappin.circle") {
-                    Button(selectingSinglePoint ? "退出地图选点" : "在地图上选点") {
+                card(L("单点定位"), icon: "mappin.circle") {
+                    Button(selectingSinglePoint ? L("退出地图选点") : L("在地图上选点")) {
                         selectingSinglePoint.toggle()
                     }
-                    Text(selectingSinglePoint ? "在左侧地图单击目标位置，坐标会自动填入下方。"
-                         : "可以输入坐标、搜索地点，或在地图上选点。")
+                    Text(selectingSinglePoint ? L("在左侧地图单击目标位置，坐标会自动填入下方。")
+                         : L("可以输入坐标、搜索地点，或在地图上选点。"))
                         .font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 8) {
-                        field("纬度", text: $latitude)
-                        field("经度", text: $longitude)
+                        field(L("纬度"), text: $latitude)
+                        field(L("经度"), text: $longitude)
                     }
                     HStack {
-                        Button("设置定位") { setPoint() }
+                        Button(L("设置定位")) { setPoint() }
                             .buttonStyle(.borderedProminent)
                             .tint(accent)
-                        Button("清除定位") { controller.clear() }
+                        Button(L("清除定位")) { controller.clear() }
                     }
                     .disabled(!controller.hasSelectedDevices || controller.isBusy)
                 }
 
-                card("路径编辑", icon: "point.topleft.down.curvedto.point.bottomright.up") {
-                    Picker("编辑路线", selection: Binding(
+                card(L("路径编辑"), icon: "point.topleft.down.curvedto.point.bottomright.up") {
+                    Picker(L("编辑路线"), selection: Binding(
                         get: { routeEditorID }, set: { switchRouteEditor(to: $0) }
                     )) {
-                        Text("共用配置").tag("")
+                        Text(L("共用配置")).tag("")
                         ForEach(controller.devices) { device in
                             Text(controller.deviceNames[device.id] ?? device.name).tag(device.id)
                         }
                         if !routeEditorID.isEmpty && !controller.devices.contains(where: { $0.id == routeEditorID }) {
-                            Text("已断开的设备").tag(routeEditorID)
+                            Text(L("已断开的设备")).tag(routeEditorID)
                         }
                     }
                     if !routeEditorID.isEmpty, deviceDrafts[routeEditorID] != nil {
-                        Button("恢复使用共用配置") {
+                        Button(L("恢复使用共用配置")) {
                             let deviceID = routeEditorID
                             switchRouteEditor(to: "")
                             deviceDrafts.removeValue(forKey: deviceID)
@@ -738,15 +745,15 @@ struct ContentView: View {
                             }
                         }
                     }
-                    field("方案名称", text: $name)
+                    field(L("方案名称"), text: $name)
                     Picker("", selection: $editorMode) {
-                        Text("地图绘制").tag(0)
-                        Text("坐标文本").tag(1)
+                        Text(L("地图绘制")).tag(0)
+                        Text(L("坐标文本")).tag(1)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     if editorMode == 0 {
-                        Text("在左侧地图单击添加路径点。终点会自动连接起点，重复运行时方向不变。")
+                        Text(L("在左侧地图单击添加路径点。终点会自动连接起点，重复运行时方向不变。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -758,52 +765,52 @@ struct ContentView: View {
                         .font(.system(.caption, design: .monospaced))
                         .frame(height: 118)
                         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.quaternary))
-                        Button("应用到地图") { applyRouteText() }
+                        Button(L("应用到地图")) { applyRouteText() }
                             .disabled(!textPending)
-                        Text("每行：纬度,经度")
+                        Text(L("每行：纬度,经度"))
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
 
-                card("闭合环路生成器", icon: "arrow.triangle.2.circlepath.circle") {
-                    Text("选直边的两个端点，直边须短于目标周长的一半。")
+                card(L("闭合环路生成器"), icon: "arrow.triangle.2.circlepath.circle") {
+                    Text(L("选直边的两个端点，直边须短于目标周长的一半。"))
                         .font(.caption).foregroundStyle(.secondary)
-                    field("目标周长（米）", text: $perimeter)
-                    Picker("展开方向", selection: $trackSide) {
+                    field(L("目标周长（米）"), text: $perimeter)
+                    Picker(L("展开方向"), selection: $trackSide) {
                         ForEach(TrackSide.allCases) { side in
                             Text(side.title).tag(side)
                         }
                     }
                     .pickerStyle(.segmented)
-                    Text("按第 1 点到第 2 点的方向判断左右。")
+                    Text(L("按第 1 点到第 2 点的方向判断左右。"))
                         .font(.caption2).foregroundStyle(.secondary)
-                    Button("由两个端点生成环路") { generateTrack() }
+                    Button(L("由两个端点生成环路")) { generateTrack() }
                             }
 
-                card("移动参数", icon: "speedometer") {
+                card(L("移动参数"), icon: "speedometer") {
                     HStack(spacing: 8) {
-                        field("速度 m/s", text: $speed)
-                        field("抖动 ±%", text: $jitter)
-                        field("重复次数", text: $passes)
+                        field(L("速度 m/s"), text: $speed)
+                        field(L("抖动 ±%"), text: $jitter)
+                        field(L("重复次数"), text: $passes)
                     }
                     HStack(spacing: 8) {
-                        field("耗时 分/公里", text: $paceMinutes)
-                        field("秒/公里", text: $paceSeconds)
+                        field(L("耗时 分/公里"), text: $paceMinutes)
+                        field(L("秒/公里"), text: $paceSeconds)
                     }
                     .onChange(of: paceMinutes) { _ in syncSpeedFromPace() }
                     .onChange(of: paceSeconds) { _ in syncSpeedFromPace() }
                     .onChange(of: speed) { _ in syncPaceFromSpeed() }
-                    Toggle("动态速度", isOn: $dynamicSpeed)
+                    Toggle(L("动态速度"), isOn: $dynamicSpeed)
                         .font(.caption)
                     if dynamicSpeed {
-                        Picker("配置方式", selection: $dynamicMode) {
+                        Picker(L("配置方式"), selection: $dynamicMode) {
                             ForEach(DynamicSpeedMode.allCases, id: \.self) { mode in
                                 Text(mode.title).tag(mode)
                             }
                         }
                         .pickerStyle(.segmented)
                         if dynamicMode == .automatic {
-                            Picker("自动范例", selection: $dynamicPreset) {
+                            Picker(L("自动范例"), selection: $dynamicPreset) {
                                 ForEach(DynamicSpeedPreset.allCases, id: \.self) { preset in
                                     Text(preset.title).tag(preset)
                                 }
@@ -812,16 +819,16 @@ struct ContentView: View {
                             Text(dynamicPreset.description)
                                 .font(.caption).foregroundStyle(.secondary)
                         } else {
-                            field("每隔多少公里进入低速段", text: $recoveryEveryKm)
+                            field(L("每隔多少公里进入低速段"), text: $recoveryEveryKm)
                             HStack(spacing: 8) {
-                                field("低速段耗时 分/公里", text: $lowPaceMinutes)
-                                field("秒/公里", text: $lowPaceSeconds)
+                                field(L("低速段耗时 分/公里"), text: $lowPaceMinutes)
+                                field(L("秒/公里"), text: $lowPaceSeconds)
                             }
-                            field("低速持续秒数", text: $recoverySeconds)
+                            field(L("低速持续秒数"), text: $recoverySeconds)
                         }
                     }
-                    field("路线偏移上限 m", text: $pathVariation)
-                    Text("每次重复时生成不同的偏移轨迹。偏移设为 0 时使用 0.5 米上限，短路线按比例缩小。")
+                    field(L("路线偏移上限 m"), text: $pathVariation)
+                    Text(L("每次重复时生成不同的偏移轨迹。偏移设为 0 时使用 0.5 米上限，短路线按比例缩小。"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
@@ -829,7 +836,7 @@ struct ContentView: View {
                     Button {
                         startRoute()
                     } label: {
-                        Label("开始模拟", systemImage: "play.fill")
+                        Label(L("开始模拟"), systemImage: "play.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -842,7 +849,7 @@ struct ContentView: View {
                         Image(systemName: "stop.fill")
                     }
                     .disabled(!controller.isRunning)
-                    .help("停止路径模拟")
+                    .help(L("停止路径模拟"))
                 }
                 .controlSize(.large)
             }
@@ -979,7 +986,7 @@ struct ContentView: View {
             points = try RouteParser.parse(routeText)
             textPending = false
             fitRevision += 1
-            controller.status = "已将 \(points.count) 个路径点应用到地图。"
+            controller.status = L("已将 {0} 个路径点应用到地图。", "\(points.count)")
         } catch {
             controller.status = error.localizedDescription
         }
@@ -989,7 +996,7 @@ struct ContentView: View {
         do {
             let endpoints = try resolvedPoints()
             guard endpoints.count == 2 else {
-                controller.status = "请先只保留直边的两个端点，再生成环路。"
+                controller.status = L("请先只保留直边的两个端点，再生成环路。")
                 return
             }
             guard let length = Double(perimeter.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw TrackTemplateError.invalidLength }
@@ -1000,7 +1007,7 @@ struct ContentView: View {
             selectingSinglePoint = false
             syncRouteText()
             fitRevision += 1
-            controller.status = String(format: "已生成 %.1f 米闭合环路，宽约 %.0f 米。",
+            controller.status = String(format: L("已生成 %.1f 米闭合环路，宽约 %.0f 米。"),
                                        track.lengthMeters, track.widthMeters)
         } catch {
             controller.status = error.localizedDescription
@@ -1021,7 +1028,7 @@ struct ContentView: View {
         latitude = String(selected.coordinate.latitude)
         longitude = String(selected.coordinate.longitude)
         if controller.isBusy || !controller.hasSelectedDevices {
-            controller.status = "已将“\(selected.name)”填入单点坐标。"
+            controller.status = L("已将“{0}”填入单点坐标。", "\(selected.name)")
         } else {
             controller.setPoint(selected.coordinate)
         }
@@ -1031,16 +1038,16 @@ struct ContentView: View {
         guard let selected = placeSearch.selected else { return }
         placeSearch.rememberCurrentQuery()
         guard !textPending else {
-            controller.status = "请先点击“应用到地图”，再加入搜索地点。"
+            controller.status = L("请先点击“应用到地图”，再加入搜索地点。")
             return
         }
         guard points.count < 10_000 else {
-            controller.status = "路径最多支持 10000 个点。"
+            controller.status = L("路径最多支持 10000 个点。")
             return
         }
         points.append(selected.coordinate)
         syncRouteText()
-        controller.status = "已将“\(selected.name)”加入路线。"
+        controller.status = L("已将“{0}”加入路线。", "\(selected.name)")
     }
 
     private func configuration(from draft: RouteDraft, forRun: Bool = false,
@@ -1056,7 +1063,7 @@ struct ContentView: View {
             try RouteParser.coordinate(latitude: draft.latitude, longitude: draft.longitude)
         }
         return try RouteConfiguration(
-            name: forRun ? "路线" : draft.name,
+            name: forRun ? L("路线") : draft.name,
             point: point,
             route: route,
             speedMetersPerSecond: speed,
@@ -1095,7 +1102,7 @@ struct ContentView: View {
                     : device.id == routeEditorID && current != editorBaseline ? current
                     : deviceDrafts[device.id] ?? shared
                 guard !draft.textPending else {
-                    throw SimctlError.failed("请先在对应路线中点击“应用到地图”，再开始模拟。")
+                    throw SimctlError.failed(L("请先在对应路线中点击“应用到地图”，再开始模拟。"))
                 }
                 configurations[device.id] = try configuration(from: draft, forRun: true)
             }
@@ -1119,9 +1126,9 @@ struct ContentView: View {
                 textPending = false
                 fitRevision += 1
             }
-            controller.status = "配置已保存：\(url.lastPathComponent)"
+            controller.status = L("配置已保存：{0}", "\(url.lastPathComponent)")
         } catch {
-            controller.status = "保存失败：\(error.localizedDescription)"
+            controller.status = L("保存失败：{0}", "\(error.localizedDescription)")
         }
     }
 
@@ -1135,8 +1142,8 @@ struct ContentView: View {
             panel.nameFieldStringValue = "\(name).gpx"
             guard panel.runModal() == .OK, let url = panel.url else { return }
             try data.write(to: url, options: .atomic)
-            controller.status = "已导出 GPX 坐标。"
-        } catch { controller.status = "保存失败：\(error.localizedDescription)" }
+            controller.status = L("已导出 GPX 坐标。")
+        } catch { controller.status = L("保存失败：{0}", "\(error.localizedDescription)") }
     }
 
     private func importConfiguration() {
@@ -1172,9 +1179,9 @@ struct ContentView: View {
             recoverySeconds = String(config.dynamicSpeedPlan.recoverySeconds)
             syncRouteText()
             fitRevision += 1
-            controller.status = "已导入配置：\(url.lastPathComponent)"
+            controller.status = L("已导入配置：{0}", "\(url.lastPathComponent)")
         } catch {
-            controller.status = "导入失败：\(error.localizedDescription)"
+            controller.status = L("导入失败：{0}", "\(error.localizedDescription)")
         }
     }
 }
@@ -1197,22 +1204,22 @@ private struct RenameButton: View {
             Image(systemName: "pencil")
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(network == nil ? "编辑设备名称" : "编辑设备和网络名称")
-        .help(network == nil ? "编辑设备名称" : "编辑设备和网络名称")
+        .accessibilityLabel(network == nil ? L("编辑设备名称") : L("编辑设备和网络名称"))
+        .help(network == nil ? L("编辑设备名称") : L("编辑设备和网络名称"))
         .popover(isPresented: $editing) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("设备名称").font(.headline)
-                TextField("留空恢复默认显示", text: $draft)
+                Text(L("设备名称")).font(.headline)
+                TextField(L("留空恢复默认显示"), text: $draft)
                     .textFieldStyle(.roundedBorder)
                 if network != nil {
-                    Text("网络名称").font(.headline)
-                    TextField("例如：实验室", text: $networkDraft)
+                    Text(L("网络名称")).font(.headline)
+                    TextField(L("例如：实验室"), text: $networkDraft)
                         .textFieldStyle(.roundedBorder)
                 }
                 HStack {
                     Spacer()
-                    Button("取消") { editing = false }.keyboardShortcut(.cancelAction)
-                    Button("保存") {
+                    Button(L("取消")) { editing = false }.keyboardShortcut(.cancelAction)
+                    Button(L("保存")) {
                         if draft != name { save(draft) }
                         if let network, networkDraft != network.name { network.save(networkDraft) }
                         editing = false

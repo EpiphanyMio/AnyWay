@@ -32,7 +32,7 @@ public final class LocationReceiver extends BroadcastReceiver {
         } else if ("keep-awake".equals(action)) {
             if (routeWakeLock == null) {
                 PowerManager power = context.getSystemService(PowerManager.class);
-                if (power == null) throw new IllegalStateException("Android 电源服务不可用");
+                if (power == null) throw new IllegalStateException(context.getString(R.string.no_power));
                 routeWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AnyWay:RouteSimulation");
                 routeWakeLock.setReferenceCounted(false);
             }
@@ -40,7 +40,7 @@ public final class LocationReceiver extends BroadcastReceiver {
         } else if ("allow-sleep".equals(action)) {
             if (routeWakeLock != null && routeWakeLock.isHeld()) routeWakeLock.release();
         } else {
-            throw new IllegalArgumentException("未知定位命令");
+            throw new IllegalArgumentException(context.getString(R.string.unknown_command));
         }
         return 1;
     }

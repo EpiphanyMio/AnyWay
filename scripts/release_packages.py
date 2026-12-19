@@ -18,21 +18,21 @@ PACKAGES = {
 }
 INPUTS = {
     "mac": (
-        "mac/Sources", "mac/Package.swift", "mac/Package.resolved", "mac/scripts",
+        "mac/Sources", "mac/Resources", "mac/Package.swift", "mac/Package.resolved", "mac/scripts",
         "mac/android", ":(exclude)mac/android/README.md", "assets/app-icon-macos.png",
         "scripts/build_icns.py",
     ),
     "windows": (
-        "windows/anyway", "windows/android-companion", "windows/scripts", "windows/packaging",
+        "mac/Sources/AnyWay/Resources", "windows/anyway", "windows/android-companion", "windows/scripts", "windows/packaging",
         "windows/AnyWay.spec", "windows/launcher.py", "windows/requirements.txt",
         "windows/requirements-build.txt", "assets/app-icon.png", "assets/app-icon.ico",
     ),
     # The iOS Xcode project also compiles these files from the Mac source group.
     "ios": (
-        "ios",
+        "mac/Sources/AnyWay/Resources", "ios",
         *(f"mac/Sources/AnyWay/{name}.swift" for name in (
             "LiveRoute", "LocalPreferences", "MotionProfile", "PlaceSearchController",
-            "ReleaseNotes", "Route", "RouteConfiguration", "TrackTemplate", "UpdateChecker", "GPXImportView", "GPX",
+            "ReleaseNotes", "Route", "RouteConfiguration", "TrackTemplate", "UpdateChecker", "Language", "GPXImportView", "GPX",
         )),
     ),
 }

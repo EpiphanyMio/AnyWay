@@ -1,6 +1,8 @@
 """Offline WGS-84 input and on-demand GeoJSON search. No implicit map queries."""
 from __future__ import annotations
 
+from .language import tr
+
 from collections import OrderedDict
 import json
 import os
@@ -18,7 +20,7 @@ ENDPOINT = os.environ.get("ANYWAY_PHOTON_URL", DEMO)
 _NUMBER = r"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?"
 _PAIR = re.compile(rf"({_NUMBER})\s*,\s*({_NUMBER})")
 _COMPONENT = re.compile(rf"(?:{_NUMBER}|[-+]?(?:nan|inf(?:inity)?))", re.I)
-_ERROR = "请输入有效的 WGS-84 坐标，格式为纬度, 经度。"
+_ERROR = tr("请输入有效的 WGS-84 坐标，格式为纬度, 经度。")
 
 
 def coordinate_query(query: str) -> Coordinate | None:
@@ -61,13 +63,13 @@ class PlaceService:
         if point := coordinate_query(text):
             return [{"name": text, "subtitle": "WGS-84", "point": point}]
         if len(text) > 256:
-            raise ValueError("搜索内容不能超过 256 个字符。")
+            raise ValueError(tr("搜索内容不能超过 256 个字符。"))
         url = urlsplit(self.endpoint)
         if (not url.hostname or url.username or url.password or url.query or url.fragment
                 or not (url.scheme == "https" or url.scheme == "http" and url.hostname in {"127.0.0.1", "::1", "localhost"})):
-            raise ValueError("请配置有效的 HTTPS 地点搜索地址。")
+            raise ValueError(tr("请配置有效的 HTTPS 地点搜索地址。"))
         if not self._lock.acquire(blocking=False):
-            raise ValueError("搜索请求正在进行，请稍后再试。")
+            raise ValueError(tr("搜索请求正在进行，请稍后再试。"))
         try:
             key = text.casefold()
             now = self.clock()
@@ -75,14 +77,14 @@ class PlaceService:
                 self._cache.move_to_end(key)
                 return list(self._cache[key][1])
             if now < self._next:
-                raise ValueError("搜索过于频繁，请稍后再试。")
+                raise ValueError(tr("搜索过于频繁，请稍后再试。"))
             self._next = now + 2
             request = Request(self.endpoint + "?" + urlencode({"q": text, "limit": 8}),
                               headers={"User-Agent": USER_AGENT, "Accept": "application/geo+json, application/json"})
             with self.fetch(request, timeout=8) as response:
                 raw = response.read(512 * 1024 + 1)
             if len(raw) > 512 * 1024:
-                raise ValueError("地点搜索响应过大。")
+                raise ValueError(tr("地点搜索响应过大。"))
             try:
                 records = json.loads(raw)["features"]
                 if not isinstance(records, list):
@@ -98,7 +100,7 @@ class PlaceService:
                     subtitle = " · ".join(v for v in info if v and v != name)
                     results.append({"name": str(name), "subtitle": subtitle, "point": point})
             except (KeyError, IndexError, TypeError, ValueError, OverflowError, AttributeError) as error:
-                raise ValueError("地点搜索服务返回了无效数据。") from error
+                raise ValueError(tr("地点搜索服务返回了无效数据。")) from error
             self._cache[key] = (now + 300, results)
             if len(self._cache) > 64:
                 self._cache.popitem(last=False)

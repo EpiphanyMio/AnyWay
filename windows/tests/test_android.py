@@ -58,7 +58,7 @@ class AndroidBridgeTests(unittest.TestCase):
             subprocess.CompletedProcess([], 0, "", "Could not find provider: com.anyway.windows.mock.commands"),
             subprocess.CompletedProcess([], 0, "Broadcast completed: result=0\n", ""),
         ]
-        with self.assertRaisesRegex(RuntimeError, "Android 定位失败"):
+        with self.assertRaisesRegex(RuntimeError, "Android (定位失败|location failed)"):
             AndroidBridge().set("ABC123", Coordinate(0, 0))
 
     @patch("anyway.android.shutil.which", return_value="adb")

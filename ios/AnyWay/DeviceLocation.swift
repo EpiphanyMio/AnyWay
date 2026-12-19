@@ -39,7 +39,7 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
             do {
                 try self.transact {
                     attemptStarted = true
-                    try checkDevice(location_simulation_set($0, point.latitude, point.longitude), "写入定位失败")
+                    try checkDevice(location_simulation_set($0, point.latitude, point.longitude), L("写入定位失败"))
                 }
             } catch is DeveloperImage.DownloadRequired where !attemptStarted {
                 throw DeveloperImage.DownloadRequired()
@@ -53,7 +53,7 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
     func clear() async throws {
         try await perform {
             defer { self.close() }
-            try self.transact { try checkDevice(location_simulation_clear($0), "恢复真实定位失败") }
+            try self.transact { try checkDevice(location_simulation_clear($0), L("恢复真实定位失败")) }
         }
     }
 
@@ -90,7 +90,7 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
         }
         do {
             try connect()
-            try operation(requireHandle(simulation, "打开定位模拟服务失败"))
+            try operation(requireHandle(simulation, L("打开定位模拟服务失败")))
         } catch {
             close()
             throw error
@@ -101,8 +101,8 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
         guard #available(iOS 27, *) else { throw DeviceError.unsupported }
         guard PairingRecord.exists else { throw DeviceError.unpaired }
         var pairing: OpaquePointer?
-        try checkDevice(rp_pairing_file_read(PairingRecord.url.path, &pairing), "配对记录已失效，请重新配对")
-        let record = try requireHandle(pairing, "读取配对记录失败")
+        try checkDevice(rp_pairing_file_read(PairingRecord.url.path, &pairing), L("配对记录已失效，请重新配对"))
+        let record = try requireHandle(pairing, L("读取配对记录失败"))
         defer { rp_pairing_file_free(record) }
 
         var address = sockaddr_in()
@@ -111,21 +111,21 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
         address.sin_port = in_port_t(49152).bigEndian
         _ = inet_pton(AF_INET, "10.7.0.1", &address.sin_addr)
         try openTunnel(record: record, address: &address)
-        let connection = try requireHandle(adapter, "打开本机隧道失败")
-        let services = try requireHandle(handshake, "读取开发者服务失败")
+        let connection = try requireHandle(adapter, L("打开本机隧道失败"))
+        let services = try requireHandle(handshake, L("读取开发者服务失败"))
         var hasLocationService = false
         try checkDevice(rsd_service_available(services, "com.apple.instruments.dtservicehub", &hasLocationService),
-                        "检查开发者定位服务失败")
+                        L("检查开发者定位服务失败"))
         if !hasLocationService {
             try DeveloperImage.install(using: connection, services: services)
             close()
             try openTunnel(record: record, address: &address)
         }
-        try checkDevice(remote_server_connect_rsd(try requireHandle(adapter, "打开本机隧道失败"),
-                                                  try requireHandle(handshake, "读取开发者服务失败"), &server),
-                        "打开开发者定位服务失败，请检查设备并重试")
-        try checkDevice(location_simulation_new(try requireHandle(server, "打开开发者服务失败"), &simulation),
-                        "打开定位模拟服务失败")
+        try checkDevice(remote_server_connect_rsd(try requireHandle(adapter, L("打开本机隧道失败")),
+                                                  try requireHandle(handshake, L("读取开发者服务失败")), &server),
+                        L("打开开发者定位服务失败，请检查设备并重试"))
+        try checkDevice(location_simulation_new(try requireHandle(server, L("打开开发者服务失败")), &simulation),
+                        L("打开定位模拟服务失败"))
     }
 
     private func openTunnel(record: OpaquePointer, address: inout sockaddr_in) throws {
@@ -135,7 +135,7 @@ final class DeviceLocation: LocationDevice, @unchecked Sendable {
                                        "AnyWay", record, nil, nil, &adapter, &handshake)
             }
         }
-        try checkDevice(error, "连接本机失败，请检查内置隧道或 LocalDevVPN 的连接、开发者模式和配对状态")
+        try checkDevice(error, L("连接本机失败，请检查内置隧道或 LocalDevVPN 的连接、开发者模式和配对状态"))
     }
 
     private func close() {

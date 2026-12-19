@@ -119,7 +119,7 @@ final class SimulationModel: ObservableObject {
         guard editable else { return false }
         do {
             replaceRoute(try resolvedPoints())
-            message = "已将 \(route.count) 个路径点应用到地图。"
+            message = L("已将 {0} 个路径点应用到地图。", "\(route.count)")
             return true
         } catch {
             message = error.localizedDescription
@@ -133,14 +133,14 @@ final class SimulationModel: ObservableObject {
         do {
             let endpoints = try resolvedPoints()
             guard endpoints.count == 2 else {
-                message = "请先保留直边的两个端点，再生成环路。"
+                message = L("请先保留直边的两个端点，再生成环路。")
                 return false
             }
             guard let length = RouteOptions.decimal(perimeter) else { throw TrackTemplateError.invalidLength }
             let track = try TrackTemplate.generate(from: endpoints[0], to: endpoints[1], side: trackSide, targetMeters: length)
             replaceRoute(track.points)
             options.editorMode = 0
-            message = String(format: "已生成 %.1f 米闭合环路，宽约 %.0f 米。", track.lengthMeters, track.widthMeters)
+            message = String(format: L("已生成 %.1f 米闭合环路，宽约 %.0f 米。"), track.lengthMeters, track.widthMeters)
             return true
         } catch {
             message = error.localizedDescription
@@ -162,7 +162,7 @@ final class SimulationModel: ObservableObject {
         replaceRoute(points.count > 1 ? points : [])
         mode = points.count > 1 ? .route : .point
         options.editorMode = 0
-        message = "已导入 GPX，共 \(points.count) 个点。"
+        message = L("已导入 GPX，共 {0} 个点。", "\(points.count)")
     }
 
     func spatialPoints() throws -> [Coordinate] {
@@ -212,7 +212,7 @@ final class SimulationModel: ObservableObject {
         message = nil
         if !isPreview {
             defaults.set(true, forKey: recoveryKey)
-            activity.begin("AnyWay 定位模拟") {}
+            activity.begin(L("AnyWay 定位模拟")) {}
             activity.enableBackgroundLocation(keepScreenOn: routePlan != nil)
         }
         worker = Task {
@@ -250,7 +250,7 @@ final class SimulationModel: ObservableObject {
         phase = .stopping
         worker = Task {
             await previous?.value
-            hold(message: "路线已停止，保留最后一次定位。")
+            hold(message: L("路线已停止，保留最后一次定位。"))
         }
     }
 
@@ -260,7 +260,7 @@ final class SimulationModel: ObservableObject {
         previous?.cancel()
         phase = .stopping
         message = nil
-        if !isPreview { activity.begin("AnyWay 恢复真实定位") {} }
+        if !isPreview { activity.begin(L("AnyWay 恢复真实定位")) {} }
         worker = Task {
             await previous?.value
             defer { activity.end() }
@@ -271,7 +271,7 @@ final class SimulationModel: ObservableObject {
                 preview = []
                 recovering = false
                 phase = .idle
-                message = isPreview ? "预览已清除。" : "已恢复真实定位。"
+                message = isPreview ? L("预览已清除。") : L("已恢复真实定位。")
             } catch {
                 phase = .restore
                 message = error.localizedDescription
@@ -315,7 +315,7 @@ final class SimulationModel: ObservableObject {
             recovering = playback.inLowSpeedSegment
             if playback.previewChanged { preview = playback.preview() }
         }
-        hold(message: isPreview ? "路线预览已完成。" : "路线已完成，保留最后一次定位。")
+        hold(message: isPreview ? L("路线预览已完成。") : L("路线已完成，保留最后一次定位。"))
     }
 
     private func hold(message: String) {
@@ -340,7 +340,7 @@ final class SimulationModel: ObservableObject {
 
     private func canEditMap() -> Bool {
         guard editable else { return false }
-        if textPending { message = "先将坐标文本应用到地图，再编辑路径点。" }
+        if textPending { message = L("先将坐标文本应用到地图，再编辑路径点。") }
         return !textPending
     }
 

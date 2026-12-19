@@ -28,6 +28,7 @@ struct AnyWayApp: App {
     var body: some Scene {
         WindowGroup("AnyWay") {
             ContentView()
+                .environment(\.locale, AppLanguage.locale)
                 .frame(minWidth: 980, minHeight: 690)
                 .preferredColorScheme(appearanceMode == "dark" ? .dark : appearanceMode == "light" ? .light : nil)
         }

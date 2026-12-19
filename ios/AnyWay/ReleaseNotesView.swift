@@ -27,12 +27,12 @@ struct ReleaseNotesView: View {
             List {
                 if let notes = ReleaseNotes.loadIOS(currentVersion: version) {
                     if !notes.highlights.isEmpty {
-                        Section("重大更新") {
+                        Section(L("重大更新")) {
                             ForEach(notes.highlights, id: \.self) { Text($0) }
                         }
                     }
                     if !notes.fixes.isEmpty {
-                        Section("问题修复") {
+                        Section(L("问题修复")) {
                             ForEach(notes.fixes, id: \.self) { Text($0) }
                         }
                     }
@@ -40,7 +40,7 @@ struct ReleaseNotesView: View {
             }
             .navigationTitle("AnyWay \(version)")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("完成")) { dismiss() } } }
         }
     }
 }

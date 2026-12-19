@@ -1,6 +1,8 @@
 """Windows checks for iPhone USB support and official repair guidance."""
 from __future__ import annotations
 
+from .language import tr
+
 from dataclasses import dataclass
 import re
 import shutil
@@ -28,24 +30,24 @@ class DriverReport:
         if self.mobile_service_installed is False:
             missing.append("Apple Mobile Device Service")
         elif self.mobile_service_running is False:
-            missing.append("Apple Mobile Device Service 未运行")
+            missing.append(tr("Apple Mobile Device Service 未运行"))
         if self.usb_driver_installed is False:
             missing.append("Apple Mobile Device USB Driver")
         return tuple(missing)
 
     def summary(self) -> str:
         if not self.windows:
-            return "iOS 驱动检测仅适用于 Windows。"
+            return tr("iOS 驱动检测仅适用于 Windows。")
         if self.missing:
-            return "iOS 驱动诊断：" + "、".join(self.missing) + " 未就绪。"
+            return tr("iOS 驱动未就绪。{0}", tr("、").join(self.missing))
         if (self.mobile_service_installed is None or self.mobile_service_running is None
                 or self.usb_driver_installed is None):
-            return "iOS 驱动诊断：部分组件无法确认；可补全官方设备组件后重新检测。"
+            return tr("iOS 驱动诊断：部分组件无法确认；可补全官方设备组件后重新检测。")
         if self.apple_usb_connected is False:
-            return "iOS 驱动已就绪，但当前未检测到通过 USB 连接的 iPhone。"
+            return tr("iOS 驱动已就绪，但当前未检测到通过 USB 连接的 iPhone。")
         if self.apple_usb_connected is None:
-            return "iOS 驱动已就绪，但 Windows 未能确认 USB 设备状态。"
-        return "iOS 驱动和 iPhone USB 设备已检测到；若 AnyWay 设备列表仍为空，请检查信任状态和开发者模式。"
+            return tr("iOS 驱动已就绪，但 Windows 未能确认 USB 设备状态。")
+        return tr("iOS 驱动和 iPhone USB 设备已检测到；若 AnyWay 设备列表仍为空，请检查信任状态和开发者模式。")
 
     @property
     def needs_repair(self) -> bool:
@@ -57,20 +59,18 @@ class DriverReport:
     def guide_html(self) -> str:
         if not self.windows:
             return self.summary()
-        lines = ["<b>iOS 连接诊断</b><br>" + self.summary()]
+        lines = [tr("<b>iOS 连接诊断</b><br>") + self.summary()]
         if self.mobile_service_running is False:
-            lines.append("服务已安装但未运行：打开 Windows“服务”（services.msc），找到 Apple Mobile Device Service，尝试启动或重新启动。")
+            lines.append(tr("服务已安装但未运行：打开 Windows“服务”（services.msc），找到 Apple Mobile Device Service，尝试启动或重新启动。"))
         if self.needs_repair:
-            lines.append(f'驱动补全：点击下方按钮安装 Apple 官方 <a href="{APPLE_DEVICES_URL}">Apple Devices</a>；'
-                         '如果按钮无法自动安装，也可打开微软商店手动完成。安装后重新连接 iPhone 并再次检测。')
+            lines.append(tr("驱动补全：点击下方按钮安装 Apple 官方 <a href=\"{0}\">Apple Devices</a>；如果按钮无法自动安装，也可打开微软商店手动完成。安装后重新连接 iPhone 并再次检测。", APPLE_DEVICES_URL))
         if self.apple_usb_connected is False:
-            lines.append('USB 设备：目前没有检测到 Apple USB 设备。请解锁 iPhone、使用支持数据传输的线缆，'
-                         '并在手机提示时选择“信任此电脑”。')
+            lines.append(tr("USB 设备：目前没有检测到 Apple USB 设备。请解锁 iPhone、使用支持数据传输的线缆，并在手机提示时选择“信任此电脑”。"))
         elif self.apple_usb_connected is None:
-            lines.append('USB 设备状态未能确认；可打开 Windows 设备管理器检查 Apple Mobile Device USB Driver。')
+            lines.append(tr("USB 设备状态未能确认；可打开 Windows 设备管理器检查 Apple Mobile Device USB Driver。"))
         if self.mobile_service_running is False:
-            lines.append('无线发现也依赖 Apple Mobile Device Service；请先启动该服务。')
-        lines.append(f'连接排查：参考 <a href="{APPLE_HELP_URL}">Apple 官方识别设备指南</a>。')
+            lines.append(tr("无线发现也依赖 Apple Mobile Device Service；请先启动该服务。"))
+        lines.append(tr("连接排查：参考 <a href=\"{0}\">Apple 官方识别设备指南</a>。", APPLE_HELP_URL))
         return "<br>".join(lines)
 
 
@@ -138,10 +138,10 @@ def probe() -> DriverReport:
 def install_apple_devices() -> str:
     """Install Apple's supported Windows device package, without installing iTunes."""
     if sys.platform != "win32":
-        raise RuntimeError("驱动补全仅适用于 Windows。")
+        raise RuntimeError(tr("驱动补全仅适用于 Windows。"))
     winget = shutil.which("winget")
     if not winget:
-        raise RuntimeError("未找到 Windows 程序包管理器。请通过下方 Apple Devices 链接安装。")
+        raise RuntimeError(tr("未找到 Windows 程序包管理器。请通过下方 Apple Devices 链接安装。"))
     args = [winget, "install", APPLE_DEVICES_ID, "--source", "msstore",
             "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"]
     try:
@@ -149,8 +149,8 @@ def install_apple_devices() -> str:
                                 encoding="utf-8", errors="replace",
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise RuntimeError("Apple Devices 安装未完成；请从微软商店手动安装。") from exc
+        raise RuntimeError(tr("Apple Devices 安装未完成；请从微软商店手动安装。")) from exc
     if result.returncode:
         detail = (result.stderr or result.stdout).strip()[-500:]
-        raise RuntimeError("Apple Devices 安装失败：" + (detail or f"退出码 {result.returncode}"))
-    return "Apple Devices 安装完成。请重新连接 iPhone，然后再次点击“检查 iOS 驱动”。"
+        raise RuntimeError(tr("Apple Devices 安装失败：") + (detail or tr("退出码 {0}", result.returncode)))
+    return tr("Apple Devices 安装完成。请重新连接 iPhone，然后再次点击“检查 iOS 驱动”。")

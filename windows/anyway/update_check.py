@@ -1,6 +1,8 @@
 """Check the latest published AnyWay release without blocking startup on network errors."""
 from __future__ import annotations
 
+from .language import tr
+
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -56,7 +58,7 @@ def check_update(version: str | None = None) -> UpdateResult:
         tag = release["tag_name"]
         tag_version = parse_version(tag)
         if tag_version is None:
-            raise ValueError("发布版本号格式无效")
+            raise ValueError(tr("发布版本号格式无效"))
         latest = tag.removeprefix("v")
         if (assets := release.get("assets")) is not None:
             versions = []

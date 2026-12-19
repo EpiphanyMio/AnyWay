@@ -9,7 +9,7 @@ import android.os.PowerManager
 class LocationCommandReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         try {
-            require(intent.action == ACTION) { "无效命令" }
+            require(intent.action == ACTION) { context.getString(R.string.invalid_command) }
             val code = execute(context, intent.getStringExtra("command"), intent.extras)
             setResultCode(code)
             if (code == 200) setResultData("OK")
@@ -30,10 +30,10 @@ class LocationCommandReceiver : BroadcastReceiver() {
                     val longitude = args?.getString("longitude")?.toDoubleOrNull()
                     require(latitude != null && latitude.isFinite() && latitude in -90.0..90.0 &&
                         longitude != null && longitude.isFinite() && longitude in -180.0..180.0) {
-                        "坐标无效"
+                        context.getString(R.string.bad_coordinates)
                     }
                     if (!MockLocationService.isSelected(context)) {
-                        throw SecurityException("请将 AnyWay 设为模拟位置信息应用")
+                        throw SecurityException(context.getString(R.string.select_mock))
                     }
                     val service = MockLocationService.current ?: return 409
                     service.setPoint(latitude, longitude)
@@ -41,7 +41,7 @@ class LocationCommandReceiver : BroadcastReceiver() {
                 "clear" -> MockLocationService.clear(context)
                 "keep-awake" -> {
                     val power = requireNotNull(context.getSystemService(PowerManager::class.java)) {
-                        "Android 电源服务不可用"
+                        context.getString(R.string.no_power)
                     }
                     val lock = routeWakeLock ?: power.newWakeLock(
                         PowerManager.PARTIAL_WAKE_LOCK, "AnyWay:RouteSimulation"
@@ -52,7 +52,7 @@ class LocationCommandReceiver : BroadcastReceiver() {
                     lock.acquire(30_000)
                 }
                 "allow-sleep" -> routeWakeLock?.takeIf { it.isHeld }?.release()
-                else -> error("未知定位命令")
+                else -> error(context.getString(R.string.unknown_command))
             }
             return 200
         }

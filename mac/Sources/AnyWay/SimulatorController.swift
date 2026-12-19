@@ -65,7 +65,7 @@ enum Simctl {
         do {
             try process.run()
         } catch {
-            throw SimctlError.failed("无法启动 xcrun。请先安装 Xcode 并打开一次 Xcode。\n\(error.localizedDescription)")
+            throw SimctlError.failed(L("无法启动 xcrun。请先安装 Xcode 并打开一次 Xcode。\n{0}", "\(error.localizedDescription)"))
         }
         process.waitUntilExit()
         let errorData = error.fileHandleForReading.readDataToEndOfFile()
@@ -73,7 +73,7 @@ enum Simctl {
         guard process.terminationStatus == 0 else {
             let message = String(data: errorData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
             throw SimctlError.failed(message.flatMap { $0.isEmpty ? nil : $0 }
-                                    ?? "simctl 执行失败（退出码 \(process.terminationStatus)）。")
+                                    ?? L("simctl 执行失败（退出码 {0}）。", "\(process.terminationStatus)"))
         }
         return outputData
     }
@@ -101,7 +101,7 @@ enum DeviceBackend {
         async let androidDevices = Result { try AndroidBridge.connectedDevices() }
         let (simulatorDevices, iphones, androids) = await (booted, phones, androidDevices)
         let simulators = (simulatorDevices ?? []).map {
-            LocationDevice(name: "\($0.name) · 模拟器", udid: $0.udid, kind: .simulator)
+            LocationDevice(name: L("{0} · 模拟器", "\($0.name)"), udid: $0.udid, kind: .simulator)
         }
         let found = simulators + ((try? iphones.get()) ?? [])
             + ((try? androids.get()) ?? [])
@@ -141,7 +141,7 @@ enum DeviceBackend {
 final class SimulatorController: ObservableObject {
     @Published var devices: [LocationDevice] = []
     @Published private(set) var selectedDeviceIDs: Set<String> = []
-    @Published var status = "请连接设备，然后刷新。"
+    @Published var status = L("请连接设备，然后刷新。")
     @Published private(set) var isRunning = false
     @Published private(set) var isApplying = false
     @Published private(set) var previews: [String: [Coordinate]] = [:]
@@ -187,7 +187,7 @@ final class SimulatorController: ObservableObject {
         let targets = selectedDevices.filter { $0.kind == .iphone && $0.isUSB }
         guard !isBusy, !targets.isEmpty else { return }
         isApplying = true
-        status = "正在为 iPhone 开启无线连接…"
+        status = L("正在为 iPhone 开启无线连接…")
         Task {
             defer { isApplying = false }
             let failures = await Task.detached {
@@ -201,8 +201,8 @@ final class SimulatorController: ObservableObject {
                 }
             }.value
             status = failures.isEmpty
-                ? "无线连接已准备好。拔掉数据线后，保持同一网络并点击刷新。"
-                : failures.joined(separator: "；")
+                ? L("无线连接已准备好。拔掉数据线后，保持同一网络并点击刷新。")
+                : failures.joined(separator: L("；"))
             if failures.isEmpty { wirelessPreparationCount += 1 }
         }
     }
@@ -223,7 +223,7 @@ final class SimulatorController: ObservableObject {
         guard !isBusy else { return }
         let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
         isApplying = true
-        status = "正在验证 iPhone 配对和定位服务…"
+        status = L("正在验证 iPhone 配对和定位服务…")
         Task {
             defer { isApplying = false }
             do {
@@ -234,7 +234,7 @@ final class SimulatorController: ObservableObject {
                 devices.removeAll { $0.id == device.id }
                 devices.append(device)
                 selectedDeviceIDs.insert(device.id)
-                status = "已连接 \(address)，定位服务可用。"
+                status = L("已连接 {0}，定位服务可用。", "\(address)")
             } catch {
                 status = error.localizedDescription
                 ipConnectionError = status
@@ -270,9 +270,9 @@ final class SimulatorController: ObservableObject {
                     developerModeGuideDevice = device
                 }
                 if found.contains(where: { $0.needsDeveloperMode }) {
-                    status = "已尝试显示 iPhone 开发者模式开关。请在手机的设置 → 隐私与安全性 → 开发者模式中开启，并按提示重启确认。"
+                    status = L("已尝试显示 iPhone 开发者模式开关。请在手机的设置 → 隐私与安全性 → 开发者模式中开启，并按提示重启确认。")
                 } else {
-                    status = found.isEmpty ? "未找到设备。请启动 iOS 模拟器，或连接 iPhone / 已开启 USB 调试的 Android。" : "找到 \(found.count) 台可用设备。"
+                    status = found.isEmpty ? L("未找到设备。请启动 iOS 模拟器，或连接 iPhone / 已开启 USB 调试的 Android。") : L("找到 {0} 台可用设备。", "\(found.count)")
                 }
             } catch {
                 status = error.localizedDescription
@@ -284,11 +284,11 @@ final class SimulatorController: ObservableObject {
         guard !isBusy, hasSelectedDevices else { return }
         let targets = selectedDevices
         isApplying = true
-        status = "正在向 \(targets.count) 台设备设置定位…"
+        status = L("正在向 {0} 台设备设置定位…", "\(targets.count)")
         Task {
             defer { isApplying = false }
             let failures = await apply(to: targets) { try DeviceBackend.set(coordinate, device: $0) }
-            status = resultStatus(action: "设置定位", count: targets.count, failures: failures)
+            status = resultStatus(action: L("设置定位"), count: targets.count, failures: failures)
         }
     }
 
@@ -296,11 +296,11 @@ final class SimulatorController: ObservableObject {
         guard !isBusy, hasSelectedDevices else { return }
         let targets = selectedDevices
         isApplying = true
-        status = "正在清除 \(targets.count) 台设备的模拟定位…"
+        status = L("正在清除 {0} 台设备的模拟定位…", "\(targets.count)")
         Task {
             defer { isApplying = false }
             let failures = await apply(to: targets) { try DeviceBackend.clear(device: $0) }
-            status = resultStatus(action: "清除定位", count: targets.count, failures: failures)
+            status = resultStatus(action: L("清除定位"), count: targets.count, failures: failures)
         }
     }
 
@@ -315,12 +315,12 @@ final class SimulatorController: ObservableObject {
         guard !isBusy, !targets.isEmpty, targets.allSatisfy({
             configurations[$0.id].map { RouteLoop.closed($0.route).hasLength } ?? false
         }) else {
-            status = "每台设备的路线至少需要两个不同的路径点。"
+            status = L("每台设备的路线至少需要两个不同的路径点。")
             return
         }
         liveConfigurations = configurations
         isRunning = true
-        status = "正在为 \(targets.count) 台设备启动路径模拟…"
+        status = L("正在为 {0} 台设备启动路径模拟…", "\(targets.count)")
         let seed = UInt64.random(in: 0...UInt64.max)
         runningTask = Task {
             let activity = ProcessInfo.processInfo.beginActivity(
@@ -350,11 +350,11 @@ final class SimulatorController: ObservableObject {
                 return failures
             }
             if Task.isCancelled {
-                status = "路径模拟已停止。定位停留在当前点。"
+                status = L("路径模拟已停止。定位停留在当前点。")
             } else if failures.isEmpty {
-                status = "路径模拟完成。定位停留在最后一个点。"
+                status = L("路径模拟完成。定位停留在最后一个点。")
             } else {
-                status = resultStatus(action: "路径模拟", count: targets.count, failures: failures)
+                status = resultStatus(action: L("路径模拟"), count: targets.count, failures: failures)
             }
             previews.removeAll()
             liveConfigurations.removeAll()
@@ -382,9 +382,9 @@ final class SimulatorController: ObservableObject {
                 previews[device.id] = route.preview()
             }
             let name = deviceNames[device.id] ?? device.name
-            let recovery = route.inLowSpeedSegment ? " · 低速段" : ""
-            let wakeStatus = wakeAvailable ? "" : " · 设备端防休眠不可用"
-            let progress = "\(name) · 第 \(route.lap + 1)/\(route.configuration.passes) 次\(recovery)\(wakeStatus)"
+            let recovery = route.inLowSpeedSegment ? L(" · 低速段") : ""
+            let wakeStatus = wakeAvailable ? "" : L(" · 设备端防休眠不可用")
+            let progress = L("{0} · 第 {1}/{2} 次{3}{4}", "\(name)", "\(route.lap + 1)", "\(route.configuration.passes)", "\(recovery)", "\(wakeStatus)")
             if progress != previousStatus {
                 status = progress
                 previousStatus = progress
@@ -423,7 +423,7 @@ final class SimulatorController: ObservableObject {
 
     func stop() {
         guard isRunning else { return }
-        status = "正在停止…"
+        status = L("正在停止…")
         runningTask?.cancel()
     }
 
@@ -450,8 +450,8 @@ final class SimulatorController: ObservableObject {
 
     private func resultStatus(action: String, count: Int, failures: [String]) -> String {
         let completed = count - failures.count
-        if failures.isEmpty { return "已为 \(count) 台设备\(action)。" }
-        return "\(action)：\(completed)/\(count) 台成功。\(failures.joined(separator: "；"))"
+        if failures.isEmpty { return L("已为 {0} 台设备{1}。", "\(count)", "\(action)") }
+        return L("{0}：{1}/{2} 台成功。{3}", "\(action)", "\(completed)", "\(count)", "\(failures.joined(separator: L("；")))")
     }
 }
 

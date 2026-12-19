@@ -1,5 +1,7 @@
 """Discover and prepare paired iPhones for a no-root Wi-Fi developer tunnel."""
 
+from .language import tr
+
 import asyncio
 from ipaddress import IPv4Address
 import socket
@@ -92,7 +94,7 @@ async def device_inventory():
     if isinstance(mux, BaseException):
         if isinstance(wifi, BaseException) or not wifi:
             if isinstance(mux, asyncio.TimeoutError):
-                raise RuntimeError("读取 iPhone USB 设备超时。") from mux
+                raise RuntimeError(tr("读取 iPhone USB 设备超时。")) from mux
             raise mux
         transports, developer_mode_required = {}, []
     else:
@@ -116,11 +118,11 @@ async def connected_devices():
 def check_wireless_crypto():
     """Fail early if the installed Python cannot establish an iOS TCP tunnel."""
     if sys.version_info < (3, 13) and SSLPSKContext is None:
-        raise RuntimeError("缺少 iPhone 无线连接所需的 SSL-PSK 组件，请重新安装 AnyWay。")
+        raise RuntimeError(tr("缺少 iPhone 无线连接所需的 SSL-PSK 组件，请重新安装 AnyWay。"))
     try:
         ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).set_ciphers("PSK")
     except ssl.SSLError as exc:
-        raise RuntimeError("当前 Python 缺少 iPhone 无线连接所需的 PSK 加密套件。") from exc
+        raise RuntimeError(tr("当前 Python 缺少 iPhone 无线连接所需的 PSK 加密套件。")) from exc
 
 
 async def prepare_wireless(udid):
@@ -224,7 +226,7 @@ async def _ip_provider(address, expected_udid):
         if answer is not None:
             identifier = _match_remote_pair_record(answer, keys)
             if not identifier:
-                raise RuntimeError("手机已响应，但无线配对记录不匹配。请通过 USB 选中这台 iPhone 并重新开启无线连接。")
+                raise RuntimeError(tr("手机已响应，但无线配对记录不匹配。请通过 USB 选中这台 iPhone 并重新开启无线连接。"))
         else:
             try:
                 answer, identifier = await _browse_wifi_service(address, keys)
@@ -237,7 +239,7 @@ async def _ip_provider(address, expected_udid):
             provider = await create_core_device_tunnel_service_using_remotepairing(
                 identifier, address, answer.port, autopair=False)
         except (ConnectionTerminatedError, OSError, asyncio.IncompleteReadError) as exc:
-            raise RuntimeError(f"手机已公布无线配对端口 {answer.port}，但配对握手中断。请保持 iPhone 解锁后重试。") from exc
+            raise RuntimeError(tr("手机已公布无线配对端口 {0}，但配对握手中断。请保持 iPhone 解锁后重试。", answer.port)) from exc
         return provider, None
 
     # TcpLockdownClient uses the hostname as its identifier. Load the trusted
@@ -250,7 +252,7 @@ async def _ip_provider(address, expected_udid):
         try:
             lockdown = await create_using_tcp(address, identifier=identifier, pair_record=record, autopair=False)
         except ConnectionTerminatedError as exc:
-            raise RuntimeError("未收到无线开发者服务公告，备用端口 62078 的配对握手也被关闭。请换用私人热点后刷新设备。") from exc
+            raise RuntimeError(tr("未收到无线开发者服务公告，备用端口 62078 的配对握手也被关闭。请换用私人热点后刷新设备。")) from exc
         if not lockdown.paired or lockdown.udid != identifier:
             await lockdown.close()
             continue
@@ -259,10 +261,10 @@ async def _ip_provider(address, expected_udid):
         except BaseException as exc:
             await lockdown.close()
             if isinstance(exc, InvalidServiceError):
-                raise RuntimeError("iPhone 配对成功，但未提供 IP 直连所需的开发者隧道。请通过私人热点刷新设备，或使用 USB。") from exc
+                raise RuntimeError(tr("iPhone 配对成功，但未提供 IP 直连所需的开发者隧道。请通过私人热点刷新设备，或使用 USB。")) from exc
             raise
         return proxy, lockdown
-    raise RuntimeError("未能验证此地址的 iPhone。请先用 USB 信任电脑并在 AnyWay 中开启无线连接。")
+    raise RuntimeError(tr("未能验证此地址的 iPhone。请先用 USB 信任电脑并在 AnyWay 中开启无线连接。"))
 
 
 @asynccontextmanager
@@ -270,7 +272,7 @@ async def ip_tunnel(address, expected_udid=None):
     try:
         host = str(IPv4Address(address))
     except ValueError as exc:
-        raise ValueError("请输入 iPhone 的 IPv4 地址，例如 192.168.1.20。") from exc
+        raise ValueError(tr("请输入 iPhone 的 IPv4 地址，例如 192.168.1.20。")) from exc
 
     verified_udid = expected_udid
 
@@ -286,12 +288,12 @@ async def ip_tunnel(address, expected_udid=None):
         with patch.object(userspace_tunnel, "_create_no_root_tunnel_provider", provider):
             rsd = await asyncio.wait_for(tunnel.aopen(), 12)
     except ConnectionTerminatedError as exc:
-        raise RuntimeError("iPhone 的开发者连接已中断。请解锁手机并重试。") from exc
+        raise RuntimeError(tr("iPhone 的开发者连接已中断。请解锁手机并重试。")) from exc
     except (asyncio.TimeoutError, OSError) as exc:
-        raise RuntimeError("连接 iPhone 超时或中断。请解锁手机，核对 Wi-Fi 地址并确认两台设备能相互访问。") from exc
+        raise RuntimeError(tr("连接 iPhone 超时或中断。请解锁手机，核对 Wi-Fi 地址并确认两台设备能相互访问。")) from exc
     try:
         if not verified_udid or rsd.udid != verified_udid:
-            raise RuntimeError("iPhone 的身份与已保存的设备不一致。")
+            raise RuntimeError(tr("iPhone 的身份与已保存的设备不一致。"))
         yield rsd
     finally:
         await tunnel.aclose()
@@ -313,7 +315,7 @@ async def location_tunnel(udid, address=None):
     check_wireless_crypto()
     services = await get_remote_pairing_tunnel_services(udid=udid, bonjour_timeout=5)
     if not services:
-        raise RuntimeError("未发现已配对的无线 iPhone。请先用 USB 开启无线连接，并确认电脑与手机在同一网络。")
+        raise RuntimeError(tr("未发现已配对的无线 iPhone。请先用 USB 开启无线连接，并确认电脑与手机在同一网络。"))
     provider = services[0]
     for unused in services[1:]:
         await unused.close()

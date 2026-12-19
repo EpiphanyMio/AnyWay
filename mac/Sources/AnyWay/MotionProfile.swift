@@ -23,7 +23,7 @@ enum DynamicSpeedMode: String, Codable, CaseIterable {
     case automatic
     case custom
 
-    var title: String { self == .automatic ? "自动配置" : "自定义" }
+    var title: String { self == .automatic ? L("自动配置") : L("自定义") }
 }
 
 enum DynamicSpeedPreset: String, Codable, CaseIterable {
@@ -34,17 +34,17 @@ enum DynamicSpeedPreset: String, Codable, CaseIterable {
 
     var title: String {
         switch self {
-        case .standard: "标准波动"
-        case .lowerSpeed: "低速波动"
-        case .longInterval: "长间隔波动"
+        case .standard: L("标准波动")
+        case .lowerSpeed: L("低速波动")
+        case .longInterval: L("长间隔波动")
         }
     }
 
     var description: String {
         switch self {
-        case .standard: "每 0.6～1.0 公里进入低速段 18～35 秒"
-        case .lowerSpeed: "每 0.4～0.7 公里进入低速段 25～40 秒"
-        case .longInterval: "每 1.2～1.8 公里进入低速段 15～25 秒"
+        case .standard: L("每 0.6～1.0 公里进入低速段 18～35 秒")
+        case .lowerSpeed: L("每 0.4～0.7 公里进入低速段 25～40 秒")
+        case .longInterval: L("每 1.2～1.8 公里进入低速段 15～25 秒")
         }
     }
 

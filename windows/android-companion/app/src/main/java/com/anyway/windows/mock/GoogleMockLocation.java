@@ -61,7 +61,7 @@ final class GoogleMockLocation {
                 needsMockMode = true;
                 retryAt = SystemClock.elapsedRealtime() + 5_000;
             }
-            Log.w("AnyWay", "Google Play 模拟位置更新失败", error);
+            Log.w("AnyWay", "Google Play mock location update failed", error);
         });
     }
 
@@ -69,6 +69,6 @@ final class GoogleMockLocation {
         needsMockMode = true;
         retryAt = 0;
         pending = pending.continueWithTask(previous -> client.setMockMode(false));
-        pending.addOnFailureListener(error -> Log.w("AnyWay", "Google Play 模拟模式清除失败", error));
+        pending.addOnFailureListener(error -> Log.w("AnyWay", "Google Play mock mode reset failed", error));
     }
 }

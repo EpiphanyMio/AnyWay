@@ -1,6 +1,8 @@
 """Android physical-device mock location through ADB and the companion app."""
 from __future__ import annotations
 
+from .language import tr
+
 import re
 import shutil
 import subprocess
@@ -19,7 +21,7 @@ _RESULT = re.compile(r"Broadcast completed: result=(-?\d+)")
 def _adb() -> str:
     executable = shutil.which("adb")
     if not executable:
-        raise RuntimeError("未找到 adb。请安装 Android SDK Platform-Tools 并加入 PATH。")
+        raise RuntimeError(tr("未找到 adb。请安装 Android SDK Platform-Tools 并加入 PATH。"))
     return executable
 
 
@@ -29,9 +31,9 @@ def connected_devices() -> list[str]:
                                 timeout=15, check=True, encoding="utf-8", errors="replace",
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("ADB 设备查询超时。") from exc
+        raise RuntimeError(tr("ADB 设备查询超时。")) from exc
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError("ADB 设备查询失败：" + (exc.stderr or "").strip()) from exc
+        raise RuntimeError(tr("ADB 设备查询失败：") + (exc.stderr or "").strip()) from exc
     devices = []
     for line in result.stdout.splitlines()[1:]:
         parts = line.split()
@@ -52,7 +54,7 @@ class AndroidBridge:
                                   encoding="utf-8", errors="replace",
                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError("Android 定位命令超时；请检查 USB 连接。") from exc
+            raise RuntimeError(tr("Android 定位命令超时；请检查 USB 连接。")) from exc
 
     def _broadcast(self, serial: str, command: str, point: Coordinate | None, *, timeout: float):
         args = ["am", "broadcast", "--receiver-foreground", "--receiver-include-background",
@@ -64,8 +66,8 @@ class AndroidBridge:
         output = result.stdout + "\n" + result.stderr
         match = _RESULT.search(output)
         if result.returncode != 0 or match is None or match.group(1) != "200":
-            detail = output.strip() or f"ADB 退出码 {result.returncode}"
-            raise RuntimeError("Android 定位失败。请安装并打开配套 App，在开发者选项中将其设为模拟位置信息应用。" + detail)
+            detail = output.strip() or tr("ADB 退出码 {0}", result.returncode)
+            raise RuntimeError(tr("Android 定位失败。请安装并打开配套 App，在开发者选项中将其设为模拟位置信息应用。") + ("\n" + detail.strip() if detail else ""))
     def _send(self, serial: str, command: str, point: Coordinate | None = None, *, timeout: float = 20):
         authority = PACKAGE + ".commands"
         args = ["content", "call", "--uri", "content://" + authority, "--method", command]
@@ -80,7 +82,7 @@ class AndroidBridge:
         if "Bundle[{code=409}]" in output:
             result = self._run(serial, ["am", "start-foreground-service", "-n", SERVICE])
             if result.returncode != 0:
-                raise RuntimeError("Android 定位失败。\n" + (result.stderr or result.stdout).strip())
+                raise RuntimeError(tr("Android 定位失败。\n") + (result.stderr or result.stdout).strip())
             for _ in range(15):
                 time.sleep(0.2)
                 result = self._run(serial, args, timeout=timeout)
@@ -90,9 +92,9 @@ class AndroidBridge:
         if result.returncode == 0 and "Bundle[{code=200}]" in output:
             return
         if "Bundle[{code=409}]" in output:
-            raise RuntimeError("Android 定位失败。模拟定位服务未就绪，请检查手机上的配套 App。")
+            raise RuntimeError(tr("Android 定位失败。模拟定位服务未就绪，请检查手机上的配套 App。"))
         detail = re.search(r"error=(.*?)\}\]", output)
-        raise RuntimeError("Android 定位失败。\n" + (detail.group(1) if detail else output.strip()))
+        raise RuntimeError(tr("Android 定位失败。\n") + (detail.group(1) if detail else output.strip()))
 
     def set(self, serial: str, point: Coordinate):
         self._send(serial, "set", point)

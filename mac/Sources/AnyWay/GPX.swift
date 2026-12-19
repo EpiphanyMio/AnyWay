@@ -20,11 +20,11 @@ enum GPXError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalid: "请检查 GPX 1.1 格式和经纬度。仅支持不含 DTD 和实体声明的 UTF-8 文件。"
-        case .limits: "GPX 最大 8 MiB，最多 256 个分段、10000 个坐标点。"
-        case .open: "开放轨迹需要确认播放时从终点返回起点。"
-        case .empty: "GPX 缺少轨迹点或包含空分段。"
-        case .unsupported: "仅支持标准 GPX 轨迹段或路线中的坐标点。"
+        case .invalid: L("请检查 GPX 1.1 格式和经纬度。仅支持不含 DTD 和实体声明的 UTF-8 文件。")
+        case .limits: L("GPX 最大 8 MiB，最多 256 个分段、10000 个坐标点。")
+        case .open: L("开放轨迹需要确认播放时从终点返回起点。")
+        case .empty: L("GPX 缺少轨迹点或包含空分段。")
+        case .unsupported: L("仅支持标准 GPX 轨迹段或路线中的坐标点。")
         }
     }
 }

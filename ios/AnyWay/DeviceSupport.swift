@@ -10,10 +10,10 @@ enum DeviceError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupported: "本机定位模拟需要 iOS 27 或更新版本的实体 iPhone。"
-        case .unpaired: "请先完成本机配对。"
+        case .unsupported: L("本机定位模拟需要 iOS 27 或更新版本的实体 iPhone。")
+        case .unpaired: L("请先完成本机配对。")
         case .developerService(let message): message
-        case .download: "开发者组件下载失败，请检查网络后重试。"
+        case .download: L("开发者组件下载失败，请检查网络后重试。")
         }
     }
 }
@@ -47,7 +47,7 @@ func checkDevice(_ error: UnsafeMutablePointer<IdeviceFfiError>?, _ operation: S
 }
 
 func requireHandle(_ pointer: OpaquePointer?, _ operation: String) throws -> OpaquePointer {
-    guard let pointer else { throw DeviceError.developerService("\(operation)：服务未返回连接。") }
+    guard let pointer else { throw DeviceError.developerService(L("{0}：服务未返回连接。", "\(operation)")) }
     return pointer
 }
 #endif

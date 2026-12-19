@@ -82,7 +82,7 @@ struct RouteMapView: NSViewRepresentable {
                 let annotation = SinglePointAnnotation()
                 annotation.coordinate = CLLocationCoordinate2D(latitude: singlePoint.latitude,
                                                                longitude: singlePoint.longitude)
-                annotation.title = "单点定位"
+                annotation.title = L("单点定位")
                 map.addAnnotation(annotation)
             }
         }
@@ -325,7 +325,7 @@ struct RouteMapView: NSViewRepresentable {
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             guard let line = overlay as? MKPolyline else { return MKOverlayRenderer(overlay: overlay) }
             let renderer = MKPolylineRenderer(polyline: line)
-            renderer.strokeColor = .systemTeal
+            renderer.strokeColor = .systemIndigo
             renderer.lineWidth = 4
             renderer.lineJoin = .round
             renderer.lineCap = .round
@@ -349,7 +349,7 @@ struct RouteMapView: NSViewRepresentable {
             let view = (mapView.dequeueReusableAnnotationView(withIdentifier: identifier) as? MKMarkerAnnotationView)
                 ?? MKMarkerAnnotationView(annotation: annotation, reuseIdentifier: identifier)
             view.annotation = annotation
-            view.markerTintColor = isSearch ? .systemOrange : (isSinglePoint ? .systemPurple : .systemTeal)
+            view.markerTintColor = isSearch ? .systemOrange : (isSinglePoint ? .systemPurple : .systemIndigo)
             view.glyphText = isSearch ? "⌕" : (isSinglePoint ? "◎" : (annotation.title ?? "•"))
             view.canShowCallout = isSearch || isSinglePoint
             // The coordinator handles mouse dragging so MapKit cannot pan the map

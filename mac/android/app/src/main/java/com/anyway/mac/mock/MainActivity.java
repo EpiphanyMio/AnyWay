@@ -22,24 +22,24 @@ public final class MainActivity extends Activity {
         status.setTextSize(18);
         layout.addView(status);
         TextView instructions = new TextView(this);
-        instructions.setText("开启开发者选项和 USB 调试，在「选择模拟位置信息应用」中选择「AnyWay」，然后连接 Mac 并在 Mac 应用中刷新设备。停止模拟后请在 Mac 应用中点击「清除定位」。");
+        instructions.setText(getString(R.string.guide_mac));
         instructions.setPadding(0, padding, 0, padding);
         layout.addView(instructions);
         Button refresh = new Button(this);
-        refresh.setText("检查设置");
+        refresh.setText(getString(R.string.check_settings));
         refresh.setOnClickListener(view -> updateStatus());
         layout.addView(refresh);
         googlePermission = new Button(this);
-        googlePermission.setText("授权大致位置以支持 Google 地图");
+        googlePermission.setText(getString(R.string.allow_coarse));
         googlePermission.setOnClickListener(view ->
                 requestPermissions(new String[] { Manifest.permission.ACCESS_COARSE_LOCATION }, 1));
         layout.addView(googlePermission);
         Button clear = new Button(this);
-        clear.setText("清除模拟定位");
+        clear.setText(getString(R.string.clear));
         clear.setOnClickListener(view -> {
             try {
                 MockLocationService.clear(this);
-                status.setText("模拟定位已清除");
+                status.setText(getString(R.string.cleared));
             } catch (Exception error) {
                 status.setText(error.getMessage());
             }
@@ -54,7 +54,7 @@ public final class MainActivity extends Activity {
     }
 
     private void updateStatus() {
-        status.setText(MockLocation.isSelected(this) ? "已选为模拟位置信息应用" : "尚未选为模拟位置信息应用");
+        status.setText(MockLocation.isSelected(this) ? getString(R.string.selected) : getString(R.string.not_selected));
         googlePermission.setVisibility(GoogleMockLocation.isAvailable(this) && !GoogleMockLocation.hasPermission(this)
                 ? View.VISIBLE : View.GONE);
     }

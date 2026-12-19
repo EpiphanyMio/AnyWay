@@ -1,7 +1,7 @@
 import Foundation
 
 struct RouteOptions: Equatable {
-    var name = "我的路线"
+    var name = L("我的路线")
     var speed = "5"
     var jitter = "15"
     var passes = "2"
@@ -59,7 +59,7 @@ struct RouteOptions: Equatable {
               let passes = Int(passes), let variation = Self.decimal(variation) else {
             throw ConfigurationError.invalidSettings
         }
-        return try RouteConfiguration(name: forRun ? "路线" : name, point: point, route: route,
+        return try RouteConfiguration(name: forRun ? L("路线") : name, point: point, route: route,
                                       speedMetersPerSecond: speed, jitterPercent: jitter, passes: passes,
                                       pathVariationMeters: variation, dynamicSpeed: dynamic,
                                       dynamicSpeedPlan: try plan())

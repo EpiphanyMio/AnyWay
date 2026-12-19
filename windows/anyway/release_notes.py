@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import sys
 
+from .language import LANGUAGE
+
 
 @dataclass(frozen=True)
 class ReleaseNotes:
@@ -21,6 +23,7 @@ def load(current_version: str) -> ReleaseNotes | None:
         raw = json.loads((root / "RELEASE_NOTES.json").read_text(encoding="utf-8"))
         if raw["version"] != current_version or not raw["highlights"] or not raw["fixes"]:
             return None
-        return ReleaseNotes(raw["version"], tuple(raw["highlights"]), tuple(raw["fixes"]))
+        text = raw.get("en", raw) if LANGUAGE == "en" else raw
+        return ReleaseNotes(raw["version"], tuple(text["highlights"]), tuple(text["fixes"]))
     except (OSError, ValueError, KeyError, TypeError):
         return None

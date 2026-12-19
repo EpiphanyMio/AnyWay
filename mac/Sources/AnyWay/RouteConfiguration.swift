@@ -80,11 +80,11 @@ enum ConfigurationError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupportedVersion: "不支持此配置文件版本。"
-        case .invalidName: "请填写配置名称。"
-        case .invalidRoute: "配置路径最多支持 10000 个有效坐标点。"
-        case .invalidSettings: "速度须大于 0，耗时秒数须为 0～59，抖动须为 0～100%，重复次数须为 1～1000，路线偏移须为 0～20 米。"
-        case .invalidDynamicSpeed: "自定义动态速度需每隔 0.1～20 公里切换；低速段速度须低于基准速度，持续时间须为 5～300 秒。"
+        case .unsupportedVersion: L("不支持此配置文件版本。")
+        case .invalidName: L("请填写配置名称。")
+        case .invalidRoute: L("配置路径最多支持 10000 个有效坐标点。")
+        case .invalidSettings: L("速度须大于 0，耗时秒数须为 0～59，抖动须为 0～100%，重复次数须为 1～1000，路线偏移须为 0～20 米。")
+        case .invalidDynamicSpeed: L("自定义动态速度需每隔 0.1～20 公里切换；低速段速度须低于基准速度，持续时间须为 5～300 秒。")
         }
     }
 }

@@ -219,10 +219,10 @@ private final class Marker: NSObject, MKAnnotation {
 
     var title: String? {
         switch index {
-        case -3: "搜索地点"
-        case -2: "当前模拟位置"
-        case -1: "单点目标"
-        default: "路径点 \(index + 1)"
+        case -3: L("搜索地点")
+        case -2: L("当前模拟位置")
+        case -1: L("单点目标")
+        default: L("路径点 {0}", "\(index + 1)")
         }
     }
 

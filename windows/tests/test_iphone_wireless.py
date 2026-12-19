@@ -79,7 +79,7 @@ class WirelessIPhoneTests(unittest.IsolatedAsyncioTestCase):
              patch.object(iphone_wireless, "create_using_tcp", AsyncMock()) as lockdown, \
              patch.object(iphone_wireless, "create_core_device_tunnel_service_using_remotepairing",
                           AsyncMock()) as connect:
-            with self.assertRaisesRegex(RuntimeError, "不匹配"):
+            with self.assertRaisesRegex(RuntimeError, "不匹配|don’t match"):
                 await iphone_wireless._ip_provider("192.0.2.1", "SAVED")
         lockdown.assert_not_awaited()
         connect.assert_not_awaited()
@@ -100,7 +100,7 @@ class WirelessIPhoneTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(iphone_wireless, "get_preferred_pair_record", AsyncMock(return_value=record)) as pair_record, \
              patch.object(iphone_wireless, "create_using_tcp", AsyncMock(return_value=phone)) as lookup, \
              patch.object(iphone_wireless.CoreDeviceTunnelProxy, "create", AsyncMock()) as proxy:
-            with self.assertRaisesRegex(RuntimeError, "未能验证"):
+            with self.assertRaisesRegex(RuntimeError, "未能验证|Couldn’t verify"):
                 await iphone_wireless._ip_provider("192.0.2.1", "SAVED")
         pair_record.assert_awaited_once_with("SAVED", iphone_wireless.get_home_folder())
         lookup.assert_awaited_once_with("192.0.2.1", identifier="SAVED", pair_record=record, autopair=False)

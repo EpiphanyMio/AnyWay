@@ -1,4 +1,6 @@
 """Persistent pymobiledevice3 DVT location session; one JSON request per line."""
+
+from .language import tr
 import asyncio
 import json
 import sys
@@ -22,7 +24,7 @@ async def location_service(device):
             dvt = await services.enter_async_context(DvtProvider(device))
             location = await services.enter_async_context(LocationSimulation(dvt))
         except (ConnectionTerminatedError, OSError, asyncio.IncompleteReadError) as exc:
-            raise RuntimeError("已验证 iPhone 并建立隧道，但开发者定位服务断开。请解锁手机，确认开发者模式和开发者组件已就绪后再试。") from exc
+            raise RuntimeError(tr("已验证 iPhone 并建立隧道，但开发者定位服务断开。请解锁手机，确认开发者模式和开发者组件已就绪后再试。")) from exc
         yield location
 
 
@@ -36,7 +38,7 @@ async def check_ip(address, udid=None):
     try:
         return await asyncio.wait_for(_check_ip(address, udid), 20)
     except asyncio.TimeoutError as exc:
-        raise RuntimeError("打开 iPhone 定位服务超时，请解锁手机并检查开发者模式。") from exc
+        raise RuntimeError(tr("打开 iPhone 定位服务超时，请解锁手机并检查开发者模式。")) from exc
 
 
 class RoutePowerAssertion:
@@ -92,7 +94,7 @@ async def run(udid, address=None):
                         await location.clear()
                         reply(ok=True)
                     else:
-                        reply(ok=False, error="未知定位命令")
+                        reply(ok=False, error=tr("未知定位命令"))
                 except Exception as error:
                     reply(ok=False, error=str(error))
 

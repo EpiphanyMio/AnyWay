@@ -38,12 +38,12 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
             host.source.resume()
             host.service.publish()
             isPairing = true
-            message = "在系统设置的「隐私与安全性 → 开发者模式」中选择「与 AnyWay 配对」。"
+            message = L("在系统设置的「隐私与安全性 → 开发者模式」中选择「与 AnyWay 配对」。")
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-            activity.begin("AnyWay 本机配对") { [weak self, weak host] in
+            activity.begin(L("AnyWay 本机配对")) { [weak self, weak host] in
                 guard let self, let host, self.host === host,
                       !self.activity.hasLocationAuthorization else { return }
-                self.finish("系统中断了后台配对。请允许 AnyWay 在使用期间访问定位，再重新配对。")
+                self.finish(L("系统中断了后台配对。请允许 AnyWay 在使用期间访问定位，再重新配对。"))
             }
             activity.enableBackgroundLocation()
             timeout = Task { [weak self] in
@@ -51,8 +51,8 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
                 guard !Task.isCancelled else { return }
                 guard let self else { return }
                 self.finish(self.pin == nil
-                    ? "未收到本机配对请求。请检查 Wi-Fi、开发者模式和本地网络权限，再试一次。"
-                    : "验证码已超时，请重新发起配对并输入新验证码。")
+                    ? L("未收到本机配对请求。请检查 Wi-Fi、开发者模式和本地网络权限，再试一次。")
+                    : L("验证码已超时，请重新发起配对并输入新验证码。"))
             }
         } catch {
             message = error.localizedDescription
@@ -62,7 +62,7 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
 
     func cancel() {
         guard isPairing else { return }
-        finish("已取消配对。")
+        finish(L("已取消配对。"))
     }
 
     func forget() {
@@ -72,7 +72,7 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
             isPaired = false
             message = nil
         } catch {
-            message = "无法移除本机配对记录。"
+            message = L("无法移除本机配对记录。")
         }
     }
 
@@ -96,7 +96,7 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
         Task { @MainActor in
             #if !targetEnvironment(simulator)
             guard sender === host?.service else { return }
-            finish("无法发布配对服务，请在系统设置中允许 AnyWay 访问本地网络。")
+            finish(L("无法发布配对服务，请在系统设置中允许 AnyWay 访问本地网络。"))
             #endif
         }
     }
@@ -128,9 +128,9 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
                     let record = try result.get()
                     do {
                         try PairingRecord.save(record)
-                        self.finish("本机配对成功。")
+                        self.finish(L("本机配对成功。"))
                     } catch {
-                        self.finish("配对已完成，但无法保存配对记录。请保持 iPhone 解锁后重试。")
+                        self.finish(L("配对已完成，但无法保存配对记录。请保持 iPhone 解锁后重试。"))
                     }
                 } catch {
                     self.finish(error.localizedDescription)
@@ -142,9 +142,9 @@ final class DevicePairing: NSObject, ObservableObject, NetServiceDelegate {
     fileprivate func showPIN(_ value: String, for host: PairingHost) {
         guard self.host === host else { return }
         pin = value
-        message = "请在系统设置中输入本次验证码，等待配对完成后再返回 AnyWay。"
+        message = L("请在系统设置中输入本次验证码，等待配对完成后再返回 AnyWay。")
         let content = UNMutableNotificationContent()
-        content.title = "AnyWay 本机配对验证码"
+        content.title = L("AnyWay 本机配对验证码")
         content.body = value
         content.interruptionLevel = .timeSensitive
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "AnyWay.pairing.pin",
@@ -186,18 +186,18 @@ private final class PairingHost: @unchecked Sendable {
         var txt: UnsafeMutablePointer<UInt8>?
         var count = 0
         try checkDevice(pairable_host_prepare("AnyWay", nil, false, &host, &name, &txt, &count, nil),
-                        "无法创建本机配对身份")
+                        L("无法创建本机配对身份"))
         defer {
             if let name { idevice_string_free(name) }
             if let txt { idevice_data_free(txt, UInt(count)) }
         }
-        let handle = try requireHandle(host, "无法创建本机配对身份")
+        let handle = try requireHandle(host, L("无法创建本机配对身份"))
         do {
             guard let name, let txt,
                   let fields = try PropertyListSerialization.propertyList(
                       from: Data(bytes: txt, count: count), format: nil
                   ) as? [String: String] else {
-                throw DeviceError.developerService("无法读取配对服务信息。")
+                throw DeviceError.developerService(L("无法读取配对服务信息。"))
             }
             let (fd, port) = try Self.listen()
             self.handle = handle
@@ -228,20 +228,20 @@ private final class PairingHost: @unchecked Sendable {
         var file: OpaquePointer?
         try checkDevice(pairable_host_accept_fd(handle, fd, displayPIN,
                                                Unmanaged.passUnretained(callbacks).toOpaque(), nil, &file),
-                        "系统未完成配对交换，请返回 AnyWay 重新配对并输入新验证码")
-        let record = try requireHandle(file, "系统未返回配对记录")
+                        L("系统未完成配对交换，请返回 AnyWay 重新配对并输入新验证码"))
+        let record = try requireHandle(file, L("系统未返回配对记录"))
         defer { rp_pairing_file_free(record) }
         var data: UnsafeMutablePointer<UInt8>?
         var size = 0
-        try checkDevice(rp_pairing_file_to_bytes(record, &data, &size), "无法保存本机配对")
-        guard let data else { throw DeviceError.developerService("系统返回了空的配对记录。") }
+        try checkDevice(rp_pairing_file_to_bytes(record, &data, &size), L("无法保存本机配对"))
+        guard let data else { throw DeviceError.developerService(L("系统返回了空的配对记录。")) }
         defer { idevice_data_free(data, UInt(size)) }
         return Data(bytes: data, count: size)
     }
 
     private static func listen() throws -> (Int32, UInt16) {
         let fd = Darwin.socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP)
-        let failed = DeviceError.developerService("无法开启本机配对监听。")
+        let failed = DeviceError.developerService(L("无法开启本机配对监听。"))
         guard fd >= 0 else { throw failed }
         var v6Only: Int32 = 0
         let dualStack = setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, socklen_t(MemoryLayout<Int32>.size))

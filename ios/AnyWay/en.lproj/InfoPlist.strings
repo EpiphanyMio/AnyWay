@@ -1,0 +1,3 @@
+"NSLocalNetworkUsageDescription" = "Advertise local pairing, connect to this iPhone’s developer service and receive a route from your computer.";
+"NSLocationWhenInUseUsageDescription" = "Keep pairing or simulation active while you switch to Settings or another app.";
+"NSCameraUsageDescription" = "Scan a route QR code shown on your computer.";

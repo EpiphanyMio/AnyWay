@@ -1,0 +1,19 @@
+<resources>
+    <string name="no_power">Android power service unavailable</string>
+    <string name="app_name">AnyWay Android companion</string>
+    <string name="notification_title">AnyWay mock location</string>
+    <string name="guide_windows">In Developer options, select this app as the mock location app. Enable USB debugging, allow the PC to connect and refresh devices in AnyWay on Windows.</string>
+    <string name="bad_coordinates">Invalid coordinates</string>
+    <string name="no_location">Location service unavailable</string>
+    <string name="not_selected">Select this app as the mock location app</string>
+    <string name="selected">Selected as the mock location app</string>
+    <string name="notification_detail">Open AnyWay to clear the simulated location</string>
+    <string name="developer_settings">Open Developer options</string>
+    <string name="allow_coarse">Allow approximate location for Google Maps</string>
+    <string name="invalid_command">Invalid command</string>
+    <string name="unknown_command">Unknown location command</string>
+    <string name="mock_location">Mock location</string>
+    <string name="cleared">Mock location cleared</string>
+    <string name="clear">Clear mock location</string>
+    <string name="select_mock">Select AnyWay as your mock location app</string>
+</resources>

@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [.executable(name: "AnyWay", targets: ["AnyWay"])],
     targets: [
-        .executableTarget(name: "AnyWay"),
+        .executableTarget(name: "AnyWay", resources: [.copy("Resources/Localizations.json")]),
         .testTarget(name: "AnyWayTests", dependencies: ["AnyWay"])
     ]
 )

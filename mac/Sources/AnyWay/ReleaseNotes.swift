@@ -17,6 +17,13 @@ struct ReleaseNotes: Decodable {
               let notes = try? JSONDecoder().decode(ReleaseNotes.self, from: data),
               notes.version == currentVersion,
               !notes.highlights.isEmpty, !notes.fixes.isEmpty else { return nil }
+        if AppLanguage.code == "en",
+           let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let english = raw["en"] as? [String: [String]],
+           let changes = english["highlights"], let fixes = english["fixes"],
+           !changes.isEmpty, !fixes.isEmpty {
+            return ReleaseNotes(version: notes.version, highlights: changes, fixes: fixes)
+        }
         return notes
     }
 }

@@ -23,18 +23,18 @@ struct PlaceSearchView: View {
                             Text(selected.subtitle).font(.subheadline).foregroundStyle(.secondary)
                                 .contentTransition(.opacity)
                         }
-                        Button("在地图中查看", systemImage: "map") {
+                        Button(L("在地图中查看"), systemImage: "map") {
                             search.rememberCurrentQuery()
                             focus(selected.coordinate)
                             dismiss()
                         }
-                        Button("设为单点", systemImage: "scope") {
+                        Button(L("设为单点"), systemImage: "scope") {
                             search.rememberCurrentQuery()
                             usePoint(selected.coordinate)
                             dismiss()
                         }
                         .disabled(!canSetPoint)
-                        Button("加入路线", systemImage: "plus") {
+                        Button(L("加入路线"), systemImage: "plus") {
                             search.rememberCurrentQuery()
                             append(selected.coordinate)
                             dismiss()
@@ -43,7 +43,7 @@ struct PlaceSearchView: View {
                     }
                 }
                 if !search.results.isEmpty {
-                    Section("搜索结果") {
+                    Section(L("搜索结果")) {
                         ForEach(search.results) { result in
                             Button { search.select(result) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -70,8 +70,8 @@ struct PlaceSearchView: View {
                         ForEach(search.history, id: \.self) { item in
                             Button(item, systemImage: "clock") { search.searchHistoryItem(item) }
                         }
-                        Button("清除历史", role: .destructive) { search.clearHistory() }
-                    } header: { Text("最近搜索") }
+                        Button(L("清除历史"), role: .destructive) { search.clearHistory() }
+                    } header: { Text(L("最近搜索")) }
                 }
             }
             .animation(listMotion, value: search.selected?.id)
@@ -79,12 +79,12 @@ struct PlaceSearchView: View {
             .animation(listMotion, value: search.isSearching)
             .animation(listMotion, value: search.history)
             .searchable(text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "地点或 WGS-84 纬度, 经度")
+                        prompt: L("地点或 WGS-84 纬度, 经度"))
             .onSubmit(of: .search) { search.search() }
             .onChange(of: search.query) { _, _ in search.queryChanged() }
-            .navigationTitle("搜索地点")
+            .navigationTitle(L("搜索地点"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("完成")) { dismiss() } } }
         }
     }
 }

@@ -12,6 +12,9 @@ rm -rf "$app_dir"
 mkdir -p "$app_dir/Contents/MacOS"
 mkdir -p "$app_dir/Contents/Resources"
 cp "$bin_dir/AnyWay" "$app_dir/Contents/MacOS/AnyWay"
+cp "$bin_dir/AnyWay_AnyWay.bundle/Localizations.json" "$app_dir/Contents/Resources/Localizations.json"
+cp -R Resources/*.lproj "$app_dir/Contents/Resources/"
+cp scripts/aw_language.py "$app_dir/Contents/Resources/aw_language.py"
 cp scripts/iphone_location_bridge.py "$app_dir/Contents/Resources/iphone_location_bridge.py"
 cp scripts/iphone_wireless.py "$app_dir/Contents/Resources/iphone_wireless.py"
 cp ../RELEASE_NOTES.json "$app_dir/Contents/Resources/RELEASE_NOTES.json"
@@ -43,6 +46,7 @@ cat > "$app_dir/Contents/Info.plist" <<PLIST
 <dict>
     <key>CFBundleExecutable</key><string>AnyWay</string>
     <key>CFBundleIdentifier</key><string>local.AnyWay</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleName</key><string>AnyWay</string>
     <key>CFBundleDisplayName</key><string>AnyWay</string>
     <key>CFBundleIconFile</key><string>AnyWay.icns</string>

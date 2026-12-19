@@ -5,7 +5,7 @@ enum TrackSide: String, CaseIterable, Identifiable {
     case right
 
     var id: Self { self }
-    var title: String { self == .left ? "左侧" : "右侧" }
+    var title: String { self == .left ? L("左侧") : L("右侧") }
 }
 
 enum TrackTemplateError: LocalizedError {
@@ -15,9 +15,9 @@ enum TrackTemplateError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidStraight: "直边至少 0.1 米，周长需比两倍直边至少多 0.01 米。"
-        case .invalidLocation: "无法在指定位置生成所选周长的环路。"
-        case .invalidLength: "目标周长须为 10～100000 米。"
+        case .invalidStraight: L("直边至少 0.1 米，周长需比两倍直边至少多 0.01 米。")
+        case .invalidLocation: L("无法在指定位置生成所选周长的环路。")
+        case .invalidLength: L("目标周长须为 10～100000 米。")
         }
     }
 }

@@ -24,10 +24,10 @@ final class MockLocation {
     static void validate(Context context, double latitude, double longitude) {
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude)
                 || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
-            throw new IllegalArgumentException("无效的经纬度");
+            throw new IllegalArgumentException(context.getString(R.string.bad_pair));
         }
         if (!isSelected(context)) {
-            throw new SecurityException("请在 Android 开发者选项中选择「AnyWay」作为模拟位置信息应用");
+            throw new SecurityException(context.getString(R.string.mac_select_mock));
         }
     }
 
@@ -65,7 +65,7 @@ final class MockLocation {
 
     private static LocationManager locationManager(Context context) {
         LocationManager manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
-        if (manager == null) throw new IllegalStateException("定位服务不可用");
+        if (manager == null) throw new IllegalStateException(context.getString(R.string.no_location));
         return manager;
     }
 }

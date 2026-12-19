@@ -30,13 +30,13 @@ class MockLocationService : Service() {
     override fun onCreate() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "模拟定位", NotificationManager.IMPORTANCE_LOW))
+            NotificationChannel(CHANNEL, getString(R.string.mock_location), NotificationManager.IMPORTANCE_LOW))
         val openApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE)
         startForeground(1, Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("AnyWay 模拟定位")
-            .setContentText("打开 AnyWay 可清除模拟位置")
+            .setContentTitle(getString(R.string.notification_title))
+            .setContentText(getString(R.string.notification_detail))
             .setContentIntent(openApp)
             .setOngoing(true)
             .build())
@@ -66,7 +66,7 @@ class MockLocationService : Service() {
     }
 
     private fun publish(latitude: Double, longitude: Double) {
-        if (!isSelected(this)) throw SecurityException("请将 AnyWay 设为模拟位置信息应用")
+        if (!isSelected(this)) throw SecurityException(getString(R.string.select_mock))
         val manager = locationManager(this)
         for (provider in PROVIDERS) {
             val location = Location(provider).apply {
@@ -91,7 +91,7 @@ class MockLocationService : Service() {
         try {
             setPoint(latitude, longitude)
         } catch (error: RuntimeException) {
-            Log.w("AnyWay", "无法刷新模拟位置", error)
+            Log.w("AnyWay", "Mock location refresh failed", error)
         }
     }
 
@@ -107,7 +107,7 @@ class MockLocationService : Service() {
         try {
             restoreProviders(this)
         } catch (error: RuntimeException) {
-            Log.w("AnyWay", "无法清除模拟位置", error)
+            Log.w("AnyWay", "Mock location clear failed", error)
         }
     }
 
@@ -154,6 +154,6 @@ class MockLocationService : Service() {
         }
 
         private fun locationManager(context: Context): LocationManager =
-            checkNotNull(context.getSystemService(LocationManager::class.java)) { "定位服务不可用" }
+            checkNotNull(context.getSystemService(LocationManager::class.java)) { context.getString(R.string.no_location) }
     }
 }

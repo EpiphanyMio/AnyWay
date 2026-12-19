@@ -91,7 +91,7 @@ struct WorkbenchView: View {
                 ScrollView {
                     GPXImportView(document: pendingGPX) { path in
                         guard model.editable, model.phase != .route else {
-                            model.message = "请先停止当前路线。"
+                            model.message = L("请先停止当前路线。")
                             return
                         }
                         model.applyCoordinates(path)
@@ -184,35 +184,35 @@ struct WorkbenchView: View {
                 glassIcon("magnifyingglass")
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("搜索地点")
+            .accessibilityLabel(L("搜索地点"))
             .matchedTransitionSource(id: "search", in: sheets)
 
             Menu {
-                Button(readingConfiguration ? "正在导入配置…" : "导入 JSON / GPX",
+                Button(readingConfiguration ? L("正在导入配置…") : L("导入 JSON / GPX"),
                        systemImage: "square.and.arrow.down") { importing = true }
                     .disabled(!model.editable || readingConfiguration)
-                Button("保存配置", systemImage: "square.and.arrow.up", action: exportConfiguration)
+                Button(L("保存配置"), systemImage: "square.and.arrow.up", action: exportConfiguration)
                     .disabled(model.selected == nil && model.route.isEmpty && !model.textPending)
-                Button("导出坐标 GPX", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { exportGPX() }
+                Button(L("导出坐标 GPX"), systemImage: "point.topleft.down.to.point.bottomright.curvepath") { exportGPX() }
                     .disabled(model.selected == nil && model.route.isEmpty && !model.textPending)
-                Button("设置", systemImage: "gearshape") { setup = true }
+                Button(L("设置"), systemImage: "gearshape") { setup = true }
             } label: {
                 glassIcon("ellipsis")
             }
-            .accessibilityLabel("设置和配置")
+            .accessibilityLabel(L("设置和配置"))
         }
     }
 
     private func updateBanner(_ version: String) -> some View {
         HStack(spacing: 6) {
-            Button("可查看 AnyWay \(version) 更新", systemImage: "arrow.up.circle") { setup = true }
+            Button(L("可查看 AnyWay {0} 更新", "\(version)"), systemImage: "arrow.up.circle") { setup = true }
                 .padding(.leading, 13)
                 .frame(minHeight: 44)
             Spacer(minLength: 0)
             Button { startupUpdate = nil } label: {
                 Image(systemName: "xmark").frame(width: 44, height: 44)
             }
-            .accessibilityLabel("稍后查看")
+            .accessibilityLabel(L("稍后查看"))
         }
         .buttonStyle(.plain)
         .font(.footnote.weight(.medium))
@@ -283,7 +283,7 @@ struct WorkbenchView: View {
                         .glassEffectTransition(reduceMotion ? .identity : .materialize)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("清除定位")
+                .accessibilityLabel(L("清除定位"))
                 .transition(.opacity)
             }
         }
@@ -305,7 +305,7 @@ struct WorkbenchView: View {
             ForEach(SimulationModel.Mode.allCases, id: \.self) { mode in
                 let active = model.mode == mode
                 Button { model.mode = mode } label: {
-                    Label(mode.rawValue, systemImage: mode == .point ? "mappin" : "point.topleft.down.to.point.bottomright.curvepath")
+                    Label(L(mode.rawValue), systemImage: mode == .point ? "mappin" : "point.topleft.down.to.point.bottomright.curvepath")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 11)
                         .frame(minHeight: 44)
@@ -328,40 +328,40 @@ struct WorkbenchView: View {
         .frosted(in: .capsule)
         .disabled(!model.editable || model.phase == .route)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("模拟模式")
+        .accessibilityLabel(L("模拟模式"))
     }
 
     private var routeControls: some View {
-        let subtitle = model.textPending ? "坐标文本待应用" : "\(model.route.count) 个点 · \(model.options.speed) m/s"
+        let subtitle = model.textPending ? L("坐标文本待应用") : L("{0} 个点 · {1} m/s", "\(model.route.count)", "\(model.options.speed)")
         return HStack(spacing: 9) {
             Button { routeEditor = true } label: {
-                summary(title: model.options.name.isEmpty ? "路线" : model.options.name,
+                summary(title: model.options.name.isEmpty ? L("路线") : model.options.name,
                         subtitle: subtitle,
                         icon: "slider.horizontal.3", monospaced: !model.textPending)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("路线编辑")
+            .accessibilityLabel(L("路线编辑"))
             .accessibilityValue(subtitle)
-            .accessibilityHint("打开路线编辑和移动参数")
+            .accessibilityHint(L("打开路线编辑和移动参数"))
             .matchedTransitionSource(id: "routeEditor", in: sheets)
 
             Menu {
-                Section("目标周长 \(model.perimeter) 米") {
+                Section(L("目标周长 {0} 米", "\(model.perimeter)")) {
                     ForEach([200, 400, 1000], id: \.self) { length in
                         Button("\(length) m") { model.perimeter = String(length) }
                     }
-                    Button("自定义周长…") { routeEditor = true }
+                    Button(L("自定义周长…")) { routeEditor = true }
                 }
-                Section("沿第 1 点到第 2 点的方向判断左右") {
+                Section(L("沿第 1 点到第 2 点的方向判断左右")) {
                     ForEach(TrackSide.allCases) { side in
-                        Button("向\(side.title)生成") {
+                        Button(L("向{0}生成", "\(side.title)")) {
                             model.trackSide = side
                             if model.generateTrack() { fitRoute() }
                         }
                     }
                 }
             } label: {
-                Label("生成环路", systemImage: "arrow.triangle.2.circlepath")
+                Label(L("生成环路"), systemImage: "arrow.triangle.2.circlepath")
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 12)
                     .frame(minHeight: 52)
@@ -370,33 +370,33 @@ struct WorkbenchView: View {
                     .glassEffectTransition(reduceMotion ? .identity : .materialize)
             }
             .fixedSize(horizontal: true, vertical: false)
-            .accessibilityLabel("端点生成环路")
-            .accessibilityHint("使用直边的两个端点和所选周长生成测试环路")
+            .accessibilityLabel(L("端点生成环路"))
+            .accessibilityHint(L("使用直边的两个端点和所选周长生成测试环路"))
 
             Menu {
-                Button("添加坐标", systemImage: "plus") { coordinateEntry = true }
+                Button(L("添加坐标"), systemImage: "plus") { coordinateEntry = true }
                     .disabled(model.textPending)
-                Button("查看整条路线", systemImage: "viewfinder", action: fitRoute)
+                Button(L("查看整条路线"), systemImage: "viewfinder", action: fitRoute)
                     .disabled(model.route.isEmpty)
-                Button("撤销路径点", systemImage: "arrow.uturn.backward", action: model.undo)
+                Button(L("撤销路径点"), systemImage: "arrow.uturn.backward", action: model.undo)
                     .disabled(model.route.isEmpty || model.textPending)
-                Button("清空路线", systemImage: "trash", role: .destructive, action: model.resetRoute)
+                Button(L("清空路线"), systemImage: "trash", role: .destructive, action: model.resetRoute)
                     .disabled(model.route.isEmpty && !model.textPending)
             } label: {
                 glassIcon("ellipsis", size: 52)
                     .glassEffectID("routeMenu", in: glass)
                     .glassEffectTransition(reduceMotion ? .identity : .materialize)
             }
-            .accessibilityLabel("更多路线操作")
+            .accessibilityLabel(L("更多路线操作"))
         }
         .disabled(!model.editable)
     }
 
     private var pointControls: some View {
         Button { coordinateEntry = true } label: {
-            summary(title: model.selected == nil ? "选取位置" : "目标坐标",
+            summary(title: model.selected == nil ? L("选取位置") : L("目标坐标"),
                     subtitle: model.selected?.simctlArgument.replacingOccurrences(of: ",", with: ", ")
-                        ?? "轻点地图或输入坐标",
+                        ?? L("轻点地图或输入坐标"),
                     icon: "scope", monospaced: model.selected != nil)
         }
         .buttonStyle(.plain)
@@ -446,28 +446,28 @@ struct WorkbenchView: View {
 
     private var status: String {
         switch model.phase {
-        case .idle: model.isPreview ? "模拟器预览" : (pairing.isPaired
-            ? (deviceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "本机已配对" : deviceName)
-            : "本机未配对")
-        case .starting: "正在连接开发者定位服务"
-        case .holding: model.isPreview ? "保留预览位置" : "正在保持模拟位置"
-        case .route: "第 \(model.lap) / \(model.totalLaps) 次" + (model.recovering ? " · 低速段" : "")
-        case .stopping: "正在停止"
-        case .restore: "请确认真实定位已恢复"
+        case .idle: model.isPreview ? L("模拟器预览") : (pairing.isPaired
+            ? (deviceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? L("本机已配对") : deviceName)
+            : L("本机未配对"))
+        case .starting: L("正在连接开发者定位服务")
+        case .holding: model.isPreview ? L("保留预览位置") : L("正在保持模拟位置")
+        case .route: L("第 {0} / {1} 次", "\(model.lap)", "\(model.totalLaps)") + (model.recovering ? L(" · 低速段") : "")
+        case .stopping: L("正在停止")
+        case .restore: L("请确认真实定位已恢复")
         }
     }
 
     private var actionTitle: String {
         switch model.phase {
         case .idle, .holding:
-            if needsSetup { return "设置本机配对" }
-            if model.phase == .holding && !model.canStart { return "清除定位" }
-            if model.isPreview { return "开始预览" }
-            return model.mode == .point ? "设置定位" : "开始模拟"
-        case .starting: return "取消启动并清除"
-        case .route: return "停止路线"
-        case .stopping: return "正在停止…"
-        case .restore: return "恢复真实定位"
+            if needsSetup { return L("设置本机配对") }
+            if model.phase == .holding && !model.canStart { return L("清除定位") }
+            if model.isPreview { return L("开始预览") }
+            return model.mode == .point ? L("设置定位") : L("开始模拟")
+        case .starting: return L("取消启动并清除")
+        case .route: return L("停止路线")
+        case .stopping: return L("正在停止…")
+        case .restore: return L("恢复真实定位")
         }
     }
 
@@ -533,10 +533,10 @@ struct WorkbenchView: View {
                 let url = try result.get()
                 let ext = url.pathExtension.lowercased()
                 guard ["json", "gpx"].contains(ext) else {
-                    model.message = "请选择 .json 或 .gpx 文件。"
+                    model.message = L("请选择 .json 或 .gpx 文件。")
                     return
                 }
-                model.message = "正在读取配置…"
+                model.message = L("正在读取配置…")
                 let data = try await Task.detached(priority: .userInitiated) {
                     try ConfigurationDocument.read(from: url)
                 }.value
@@ -547,17 +547,17 @@ struct WorkbenchView: View {
                 }
                 let configuration = try ConfigurationCodec.decode(data)
                 guard model.editable else {
-                    model.message = "当前无法应用配置，请等定位操作结束后再导入。"
+                    model.message = L("当前无法应用配置，请等定位操作结束后再导入。")
                     return
                 }
                 model.apply(configuration)
                 searchPoint = nil
                 focus = MapFocus(points: configuration.route.isEmpty ? [configuration.point] : configuration.route)
-                model.message = "已导入配置：\(configuration.name)"
+                model.message = L("已导入配置：{0}", "\(configuration.name)")
             } catch is DecodingError {
-                model.message = "文件内容无法识别，请选择由 AnyWay 导出的 JSON 配置。"
+                model.message = L("文件内容无法识别，请选择由 AnyWay 导出的 JSON 配置。")
             } catch {
-                model.message = "导入失败。\(error.localizedDescription)"
+                model.message = L("导入失败。{0}", "\(error.localizedDescription)")
             }
         }
     }
@@ -614,18 +614,18 @@ struct CoordinateEntry: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("纬度", text: $latitude).keyboardType(.numbersAndPunctuation)
+                TextField(L("纬度"), text: $latitude).keyboardType(.numbersAndPunctuation)
                     .accessibilityIdentifier("latitude")
-                TextField("经度", text: $longitude).keyboardType(.numbersAndPunctuation)
+                TextField(L("经度"), text: $longitude).keyboardType(.numbersAndPunctuation)
                     .accessibilityIdentifier("longitude")
                 if let message { Text(message).foregroundStyle(.red) }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: message)
-            .navigationTitle("输入坐标")
+            .navigationTitle(L("输入坐标"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("使用坐标", action: apply) }
+                ToolbarItem(placement: .cancellationAction) { Button(L("取消")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(L("使用坐标"), action: apply) }
             }
         }
         .presentationDetents([.medium, .large])

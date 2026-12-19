@@ -12,16 +12,16 @@ struct TunnelControls: View {
 
     private var label: String {
         switch status {
-        case .connected: return "已连接"
-        case .connecting, .reasserting: return "连接中"
-        case .disconnecting: return "断开中"
-        default: return "未连接"
+        case .connected: return L("已连接")
+        case .connecting, .reasserting: return L("连接中")
+        case .disconnecting: return L("断开中")
+        default: return L("未连接")
         }
     }
 
     var body: some View {
-        LabeledContent("内置隧道", value: label)
-        Button(status == .connected ? "断开内置隧道" : "连接内置隧道") {
+        LabeledContent(L("内置隧道"), value: label)
+        Button(status == .connected ? L("断开内置隧道") : L("连接内置隧道")) {
             if status == .connected {
                 manager?.connection.stopVPNTunnel()
             } else {
@@ -61,7 +61,7 @@ struct TunnelControls: View {
                 config.providerBundleIdentifier = providerID
                 config.serverAddress = "10.7.0.1"
                 current.protocolConfiguration = config
-                current.localizedDescription = "AnyWay 本机隧道"
+                current.localizedDescription = L("AnyWay 本机隧道")
                 current.isEnabled = true
                 try await current.saveToPreferences()
                 try await current.loadFromPreferences()
@@ -72,7 +72,7 @@ struct TunnelControls: View {
             }
             status = current.connection.status
         } catch {
-            failure = "内置隧道不可用（\(error.localizedDescription)）。请检查 VPN 授权和网络扩展签名，或使用 LocalDevVPN。"
+            failure = L("内置隧道不可用（{0}）。请检查 VPN 授权和网络扩展签名，或使用 LocalDevVPN。", "\(error.localizedDescription)")
         }
     }
 }

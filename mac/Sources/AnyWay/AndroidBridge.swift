@@ -19,7 +19,7 @@ enum AndroidBridge {
 
     private static func run(_ arguments: [String]) throws -> String {
         guard let adbURL else {
-            throw SimctlError.failed("未找到 adb。请安装 Android SDK Platform-Tools。")
+            throw SimctlError.failed(L("未找到 adb。请安装 Android SDK Platform-Tools。"))
         }
         let task = Process()
         task.executableURL = adbURL
@@ -33,7 +33,7 @@ enum AndroidBridge {
         let output = String(decoding: data, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard task.terminationStatus == 0 else {
-            throw SimctlError.failed(output.isEmpty ? "adb 执行失败。" : output)
+            throw SimctlError.failed(output.isEmpty ? L("adb 执行失败。") : output)
         }
         return output
     }
@@ -93,8 +93,8 @@ enum AndroidBridge {
             let detail = output.components(separatedBy: "error=").dropFirst().first?
                 .components(separatedBy: "}]").first
             throw SimctlError.failed(detail ?? (output.contains("Bundle[{code=3}]")
-                ? "Android 模拟定位服务未就绪。请检查手机上的 AnyWay 配套应用。"
-                : "Android 定位失败。\n\(output)"))
+                ? L("Android 模拟定位服务未就绪。请检查手机上的 AnyWay 配套应用。")
+                : L("Android 定位失败。\n{0}", "\(output)")))
         }
     }
 
@@ -105,7 +105,7 @@ enum AndroidBridge {
             let detail = output.components(separatedBy: "data=\"").dropFirst().first?
                 .components(separatedBy: "\"").first
             throw SimctlError.failed(detail ??
-                "Android 定位失败。请安装配套 App，并在开发者选项中将它设为模拟位置信息应用。\n\(output)")
+                L("Android 定位失败。请安装配套 App，并在开发者选项中将它设为模拟位置信息应用。\n{0}", "\(output)"))
         }
     }
 }

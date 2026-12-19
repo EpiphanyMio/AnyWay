@@ -5,6 +5,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 
 assets = [
+    ("../mac/Sources/AnyWay/Resources/Localizations.json", "anyway"),
     ("anyway/map.html", "anyway"),
     ("anyway/qwebchannel.js", "anyway"),
     ("anyway/vendor", "anyway/vendor"),

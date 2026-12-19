@@ -57,7 +57,7 @@ class DevicePanelTests(unittest.TestCase):
             self.assertIn("USB", window.device_combo.currentText())
             self.assertIn("校园网", window.recent_combo.currentText())
             self.assertTrue(window.recent_combo.currentText().startswith("我的手机"))
-            self.assertIn("网络：校园网", window.recent_combo.currentText())
+            self.assertIn(app.tr("网络：{0} · ", "校园网"), window.recent_combo.currentText())
             with patch.object(app.QInputDialog, "getText", return_value=("新名称", True)):
                 window.rename_recent_device_button.click()
             self.assertTrue(window.device_combo.currentText().startswith("新名称"))
@@ -67,7 +67,7 @@ class DevicePanelTests(unittest.TestCase):
             window.show()
             qt.processEvents()
             disclosure = next(button for button in panel.findChildren(QToolButton)
-                              if button.text() == "首次无线配对")
+                              if button.text() == app.tr("首次无线配对"))
             self.assertFalse(window.wireless_button.isVisible())
             QTest.mouseClick(disclosure, Qt.MouseButton.LeftButton,
                              pos=QPoint(disclosure.width() - 20, disclosure.height() // 2))
@@ -81,6 +81,47 @@ class DevicePanelTests(unittest.TestCase):
             self.assertEqual(window.device_combo.count(), 1)
             window.deleteLater()
             qt.processEvents()
+
+    def test_wire_presets_survive_editor_switch_and_legacy_draft_restore(self):
+        qt = QApplication.instance() or QApplication([])
+
+        class MapView(QWidget):
+            page = Mock()
+            settings = Mock()
+            loadFinished = Mock()
+            setHtml = Mock()
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "SETTINGS", Path(tmp) / "prefs"), \
+             patch.object(app, "DRAFT", Path(tmp) / "draft.json"), patch.object(app, "QWebEngineView", MapView), \
+             patch.object(app, "QWebChannel"), patch.object(app.MainWindow, "_show_startup_notices", lambda self: None):
+            window = app.MainWindow()
+            try:
+                window._set_devices(([("ios", "A"), ("ios", "B")], [], False, [], {}, {}))
+                for wire, name in [("campus", "standard"), ("easy", "lower_speed"), ("endurance", "long_interval")]:
+                    saved = dict(window._draft_data(), dynamicPreset=wire, name="Shared")
+                    window._write_json(app.DRAFT, saved)
+                    window._load_draft()
+                    self.assertEqual(window.preset.currentData(), name)
+                    window.route_editor.setCurrentIndex(1)
+                    window.name.setText("First")
+                    window.preset.setCurrentIndex(window.preset.findData("lower_speed"))
+                    window.route_editor.setCurrentIndex(2)
+                    self.assertEqual(window.name.text(), "Shared")
+                    window.route_editor.setCurrentIndex(1)
+                    self.assertEqual(window.name.text(), "First")
+                    self.assertEqual(window._draft_data()["dynamicPreset"], "easy")
+                    window._save_draft()
+                    self.assertEqual(json.loads(app.DRAFT.read_text(encoding="utf-8"))["dynamicPreset"], wire)
+                    window._restore_shared_route()
+                    self.assertEqual(window._draft_data()["dynamicPreset"], wire)
+                window._write_json(app.DRAFT, dict(saved, dynamicPreset="future"))
+                window._load_draft()
+                window._save_draft()
+                self.assertEqual(json.loads(app.DRAFT.read_text(encoding="utf-8"))["dynamicPreset"], "future")
+            finally:
+                window.close()
+                window.deleteLater()
+                qt.processEvents()
 
     def test_fast_devices_and_ip_connect_are_available_during_a_slow_scan(self):
         qt = QApplication.instance() or QApplication([])

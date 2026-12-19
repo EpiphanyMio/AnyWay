@@ -26,13 +26,13 @@ public final class MockLocationService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         getSystemService(NotificationManager.class).createNotificationChannel(
-                new NotificationChannel(CHANNEL, "模拟定位", NotificationManager.IMPORTANCE_LOW));
+                new NotificationChannel(CHANNEL, getString(R.string.mock_location), NotificationManager.IMPORTANCE_LOW));
         PendingIntent openApp = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE);
         startForeground(1, new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("AnyWay 模拟定位")
-                .setContentText("打开 AnyWay 可清除模拟位置")
+                .setContentTitle(getString(R.string.notification_title))
+                .setContentText(getString(R.string.notification_detail))
                 .setContentIntent(openApp)
                 .setOngoing(true)
                 .build());
@@ -69,7 +69,7 @@ public final class MockLocationService extends Service {
         try {
             setPoint(latitude, longitude);
         } catch (RuntimeException error) {
-            Log.w("AnyWay", "无法刷新模拟位置", error);
+            Log.w("AnyWay", "Mock location refresh failed", error);
         }
     }
 
@@ -98,7 +98,7 @@ public final class MockLocationService extends Service {
         try {
             restoreProviders(this);
         } catch (RuntimeException error) {
-            Log.w("AnyWay", "无法清除模拟位置", error);
+            Log.w("AnyWay", "Mock location clear failed", error);
         }
     }
 

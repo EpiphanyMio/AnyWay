@@ -58,9 +58,9 @@ enum RouteError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidCoordinate: "纬度须在 -90～90，经度须在 -180～180。"
-        case .invalidLine(let line): "第 \(line) 行格式有误。每行输入：纬度,经度"
-        case .tooFewPoints: "路径至少需要两个坐标点。"
+        case .invalidCoordinate: L("纬度须在 -90～90，经度须在 -180～180。")
+        case .invalidLine(let line): L("第 {0} 行格式有误。每行输入：纬度,经度", "\(line)")
+        case .tooFewPoints: L("路径至少需要两个坐标点。")
         }
     }
 }

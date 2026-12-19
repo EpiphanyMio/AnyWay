@@ -1,0 +1,19 @@
+<resources>
+    <string name="no_power">Android 电源服务不可用</string>
+    <string name="app_name">AnyWay Android 配套应用</string>
+    <string name="notification_title">AnyWay 模拟定位</string>
+    <string name="guide_windows">在开发者选项中选择本应用作为模拟位置信息应用；开启 USB 调试并允许电脑连接。然后在 Windows 程序中刷新设备。</string>
+    <string name="bad_coordinates">坐标无效</string>
+    <string name="no_location">定位服务不可用</string>
+    <string name="not_selected">尚未选为模拟定位应用</string>
+    <string name="selected">已选为模拟定位应用</string>
+    <string name="notification_detail">打开 AnyWay 可清除模拟位置</string>
+    <string name="developer_settings">打开开发者选项</string>
+    <string name="allow_coarse">授权大致位置以支持 Google 地图</string>
+    <string name="invalid_command">无效命令</string>
+    <string name="unknown_command">未知定位命令</string>
+    <string name="mock_location">模拟定位</string>
+    <string name="cleared">模拟定位已清除</string>
+    <string name="clear">清除模拟定位</string>
+    <string name="select_mock">请将 AnyWay 设为模拟位置信息应用</string>
+</resources>

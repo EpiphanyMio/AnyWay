@@ -1,6 +1,8 @@
 """HarmonyOS 7+ physical-device location replay using Huawei's hdc testhelper."""
 from __future__ import annotations
 
+from .language import tr
+
 import hashlib
 import math
 import os
@@ -69,7 +71,7 @@ def configure_hdc(path: str | None = None) -> str | None:
 def _hdc() -> str:
     executable = _configured_hdc or shutil.which("hdc") or configure_hdc()
     if not executable:
-        raise RuntimeError("未找到 hdc。请安装 DevEco Studio，并将 HarmonyOS SDK 的 toolchains 目录加入 PATH。")
+        raise RuntimeError(tr("未找到 hdc。请安装 DevEco Studio，并将 HarmonyOS SDK 的 toolchains 目录加入 PATH。"))
     return executable
 
 
@@ -79,12 +81,12 @@ def _run(args: list[str], timeout: float = 25) -> str:
                                 encoding="utf-8", errors="replace",
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("HarmonyOS 设备命令超时，请检查 hdc 连接。") from exc
+        raise RuntimeError(tr("HarmonyOS 设备命令超时，请检查 hdc 连接。")) from exc
     except OSError as exc:
-        raise RuntimeError("无法启动 hdc：" + str(exc)) from exc
+        raise RuntimeError(tr("无法启动 hdc：") + str(exc)) from exc
     output = (result.stdout + "\n" + result.stderr).strip()
     if result.returncode != 0 or re.search(r"\[Fail\]|\bError:|inaccessible or not found|Unknown operation", output, re.I):
-        raise RuntimeError("HarmonyOS 设备命令失败：" + (output or f"退出码 {result.returncode}"))
+        raise RuntimeError(tr("HarmonyOS 设备命令失败：") + (output or tr("退出码 {0}", result.returncode)))
     return output
 
 
@@ -96,7 +98,7 @@ def connected_devices() -> list[str]:
 
 def gpx(points: list[Coordinate]) -> bytes:
     if not 1 <= len(points) <= MAX_POINTS:
-        raise ValueError("HarmonyOS GPX 路线须包含 1～1000 个位置点。")
+        raise ValueError(tr("HarmonyOS GPX 路线须包含 1～1000 个位置点。"))
     root = ET.Element("gpx", {"version": "1.1", "creator": "AnyWay",
                               "xmlns": "http://www.topografix.com/GPX/1/1"})
     if len(points) == 1:
@@ -113,11 +115,11 @@ def route_samples(config: Configuration) -> tuple[list[Coordinate], int]:
     config.validate()
     path = closed(config.route)
     if len(path) < 2 or route_length(path) < .001:
-        raise ValueError("HarmonyOS 路线至少需要两个不同的坐标点。")
+        raise ValueError(tr("HarmonyOS 路线至少需要两个不同的坐标点。"))
     estimated = route_length(path) * config.passes / config.speedMetersPerSecond
     interval = max(1, math.ceil(estimated / (MAX_POINTS - 2)))
     if interval > MAX_INTERVAL:
-        raise ValueError("路线时长超过 HarmonyOS testhelper 的 1000 点、3600 秒间隔上限。")
+        raise ValueError(tr("路线时长超过 HarmonyOS testhelper 的 1000 点、3600 秒间隔上限。"))
     seed = random.getrandbits(64)
     for _ in range(16):
         motion = MotionProfile(config.speedMetersPerSecond, config.dynamicSpeed,
@@ -139,7 +141,7 @@ def route_samples(config: Configuration) -> tuple[list[Coordinate], int]:
         interval = max(interval + 1, math.ceil(interval * 1.5))
         if interval > MAX_INTERVAL:
             break
-    raise ValueError("路线无法压缩到 HarmonyOS testhelper 支持的 1000 个位置点。")
+    raise ValueError(tr("路线无法压缩到 HarmonyOS testhelper 支持的 1000 个位置点。"))
 
 
 class HarmonyBridge:
@@ -158,7 +160,7 @@ class HarmonyBridge:
 
     def _send_points(self, serial: str, points: list[Coordinate], interval: int):
         if not 1 <= interval <= MAX_INTERVAL:
-            raise ValueError("HarmonyOS 位置更新间隔须为 1～3600 秒。")
+            raise ValueError(tr("HarmonyOS 位置更新间隔须为 1～3600 秒。"))
         local_path = None
         remote = "/data/local/tmp/anyway-" + hashlib.sha256(serial.encode()).hexdigest()[:12] + ".gpx"
         with self._device_lock(serial):
@@ -172,14 +174,14 @@ class HarmonyBridge:
                 if not active:
                     output = _run(target + ["shell", "testhelper", "enable-location-mock"])
                     if "successfully" not in output.lower():
-                        raise RuntimeError("设备未确认启用模拟定位：" + output)
+                        raise RuntimeError(tr("设备未确认启用模拟定位：") + output)
                     with self._lock:
                         self._active.add(serial)
                 _run(target + ["file", "send", str(local_path), remote], timeout=30)
                 output = _run(target + ["shell", "testhelper", "set-mocked-locations", remote,
                                         str(interval)], timeout=30)
                 if "successfully" not in output.lower():
-                    raise RuntimeError("设备未确认模拟定位生效：" + output)
+                    raise RuntimeError(tr("设备未确认模拟定位生效：") + output)
             finally:
                 if local_path is not None:
                     local_path.unlink(missing_ok=True)
@@ -191,7 +193,7 @@ class HarmonyBridge:
         with self._device_lock(serial):
             output = _run(self._target(serial) + ["shell", "testhelper", "disable-location-mock"])
             if "successfully" not in output.lower():
-                raise RuntimeError("设备未确认清除模拟定位：" + output)
+                raise RuntimeError(tr("设备未确认清除模拟定位：") + output)
             with self._lock:
                 self._active.discard(serial)
 
@@ -200,13 +202,13 @@ class HarmonyBridge:
         samples, interval = route_samples(config)
         preview((closed(config.route), 42))
         if stop_event.is_set():
-            status("路径模拟已停止。")
+            status(tr("路径模拟已停止。"))
             return
-        status(f"正在向 HarmonyOS 设备发送 {len(samples)} 个位置点，更新间隔 {interval} 秒…")
+        status(tr("正在向 HarmonyOS 设备发送 {0} 个位置点，更新间隔 {1} 秒…", len(samples), interval))
         self._send_points(serial, samples, interval)
         started = time.monotonic()
         duration = interval * (len(samples) - 1)
-        status("HarmonyOS 正在回放路线。")
+        status(tr("HarmonyOS 正在回放路线。"))
         while not stop_event.is_set():
             remaining = duration - (time.monotonic() - started)
             if remaining <= 0:
@@ -214,8 +216,8 @@ class HarmonyBridge:
             stop_event.wait(min(1, remaining))
         index = min(len(samples) - 1, max(0, int((time.monotonic() - started) / interval)))
         self.set(serial, samples[index] if stop_event.is_set() else samples[-1])
-        status("路径模拟已停止，定位停留在当前点。" if stop_event.is_set()
-               else "路径模拟完成，定位停留在最后一个点。")
+        status(tr("路径模拟已停止，定位停留在当前点。") if stop_event.is_set()
+               else tr("路径模拟完成，定位停留在最后一个点。"))
 
     def close(self):
         with self._lock:

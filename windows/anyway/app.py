@@ -1,6 +1,8 @@
 """Windows desktop UI. Run with `python -m anyway.app`."""
 from __future__ import annotations
 
+from .language import LANGUAGE, tr
+
 from dataclasses import asdict
 from functools import partial
 import ctypes
@@ -11,7 +13,7 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QEvent, QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QEvent, QLocale, QTranslator, QLibraryInfo, QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QIcon, QTextDocument
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
     QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMenu, QToolButton,
@@ -40,7 +42,7 @@ from .workbench_theme import workbench_theme
 ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
 
-RESEARCH_NOTICE = ("模拟位置可能影响本机其他应用。请仅在获授权的设备上进行开发与测试，结束后清除定位并核对实际位置。")
+RESEARCH_NOTICE = (tr("模拟位置可能影响本机其他应用。请仅在获授权的设备上进行开发与测试，结束后清除定位并核对实际位置。"))
 
 
 class TaskSignals(QObject):
@@ -68,8 +70,8 @@ class UpdateSettings(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         current_row = QHBoxLayout()
-        current_row.addWidget(QLabel(f"当前版本：{current}"), 1)
-        self.check_button = QPushButton("检查更新")
+        current_row.addWidget(QLabel(tr("当前版本：{0}", current)), 1)
+        self.check_button = QPushButton(tr("检查更新"))
         self.check_button.clicked.connect(check)
         current_row.addWidget(self.check_button)
         layout.addLayout(current_row)
@@ -84,7 +86,7 @@ class UpdateSettings(QWidget):
         self.toggle.toggled.connect(self._expand)
         latest_layout.addWidget(self.toggle)
         latest_layout.addStretch()
-        self.ignore_button = QPushButton("忽略本次更新")
+        self.ignore_button = QPushButton(tr("忽略本次更新"))
         self.ignore_button.clicked.connect(lambda: ignore(self.result))
         latest_layout.addWidget(self.ignore_button)
         layout.addWidget(self.latest_row)
@@ -96,7 +98,7 @@ class UpdateSettings(QWidget):
         self.notes.setReadOnly(True)
         self.notes.setFixedHeight(150)
         details_layout.addWidget(self.notes)
-        download = QPushButton("打开新版下载页")
+        download = QPushButton(tr("打开新版下载页"))
         download.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.result.release_url)))
         details_layout.addWidget(download, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.details)
@@ -111,21 +113,21 @@ class UpdateSettings(QWidget):
         previous = self.result
         self.result = result
         self.check_button.setEnabled(not checking)
-        self.check_button.setText("正在检查…" if checking else "检查更新")
+        self.check_button.setText(tr("正在检查…") if checking else tr("检查更新"))
         available = bool(result and result.available)
         self.latest_row.setVisible(available)
         if available:
             if previous is None or previous.latest != result.latest:
                 self.toggle.setChecked(False)
-            self.toggle.setText(f"最新版本：{result.latest}")
+            self.toggle.setText(tr("最新版本：{0}", result.latest))
             can_ignore = result.should_prompt(ignored_through)
             self.ignore_button.setEnabled(can_ignore)
-            self.ignore_button.setText("忽略本次更新" if can_ignore else "已忽略此版本")
+            self.ignore_button.setText(tr("忽略本次更新") if can_ignore else tr("已忽略此版本"))
             if result.notes:
                 self.notes.document().setMarkdown(
                     result.notes, QTextDocument.MarkdownFeature.MarkdownNoHTML)
             else:
-                self.notes.setPlainText("发布页暂无更新说明。")
+                self.notes.setPlainText(tr("发布页暂无更新说明。"))
         self._expand(self.toggle.isChecked())
 
 
@@ -239,9 +241,9 @@ class RouteRunner(QRunnable):
                     break
                 if route.preview_changed:
                     self.signals.preview.emit(self.target, route.preview())
-                recovery = " · 低速段" if route.motion.recovery_left else ""
-                wake_status = "" if wake_available else " · 设备端防休眠不可用"
-                status = f"{self.target[1][-8:]} · 第 {route.lap + 1}/{route.config.passes} 次{recovery}{wake_status}"
+                recovery = tr(" · 低速段") if route.motion.recovery_left else ""
+                wake_status = "" if wake_available else tr(" · 设备端防休眠不可用")
+                status = tr("{0} · 第 {1}/{2} 次{3}{4}", self.target[1][-8:], route.lap + 1, route.config.passes, recovery, wake_status)
                 if status != previous_status:
                     self.signals.status.emit(status)
                     previous_status = status
@@ -342,6 +344,7 @@ class MainWindow(QMainWindow):
 
     def _button(self, title, callback, row):
         button = QPushButton(title)
+        button.setAccessibleName(title)
         button.clicked.connect(callback)
         row.addWidget(button)
         return button
@@ -363,14 +366,14 @@ class MainWindow(QMainWindow):
         title = QLabel("AnyWay")
         title.setObjectName("appTitle")
         toolbar.addWidget(title)
-        subtitle = QLabel("位置模拟工作台")
+        subtitle = QLabel(tr("位置模拟工作台"))
         subtitle.setObjectName("appSubtitle")
         toolbar.addWidget(subtitle)
         toolbar.addStretch()
-        self._button("设置", lambda: self.show_settings(), toolbar)
-        self.import_button = self._button("导入 JSON / GPX", self.import_config, toolbar)
-        self.save_button = self._button("保存配置 JSON", self.save_config, toolbar)
-        self._button("导出坐标 GPX", self.export_gpx, toolbar)
+        self._button(tr("设置"), lambda: self.show_settings(), toolbar)
+        self.import_button = self._button(tr("导入 JSON / GPX"), self.import_config, toolbar)
+        self.save_button = self._button(tr("保存配置 JSON"), self.save_config, toolbar)
+        self._button(tr("导出坐标 GPX"), self.export_gpx, toolbar)
         outer.addLayout(toolbar)
         self.update_banner = QWidget()
         banner = QHBoxLayout(self.update_banner)
@@ -378,8 +381,8 @@ class MainWindow(QMainWindow):
         self.update_banner.setObjectName("updateBanner")
         self.update_banner_text = QLabel()
         banner.addWidget(self.update_banner_text, 1)
-        self._button("查看更新", self._show_update_details, banner)
-        self._button("稍后", self.update_banner.hide, banner)
+        self._button(tr("查看更新"), self._show_update_details, banner)
+        self._button(tr("稍后"), self.update_banner.hide, banner)
         self.update_banner.hide()
         outer.addWidget(self.update_banner)
         splitter = QSplitter(Qt.Horizontal)
@@ -388,21 +391,22 @@ class MainWindow(QMainWindow):
         left_layout = QVBoxLayout(left)
         search_row = QHBoxLayout()
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("城市、地址、地标或 WGS-84 纬度, 经度")
+        self.search_input.setPlaceholderText(tr("城市、地址、地标或 WGS-84 纬度, 经度"))
+        self.search_input.setAccessibleName(tr("搜索地点"))
         self.search_input.setClearButtonEnabled(True)
         self.search_input.returnPressed.connect(self.search)
         self.search_input.textChanged.connect(self._reset_search)
         search_row.addWidget(self.search_input, 1)
-        self._button("历史", self.show_history, search_row)
-        self._button("搜索", self.search, search_row)
+        self._button(tr("历史"), self.show_history, search_row)
+        self._button(tr("搜索"), self.search, search_row)
         left_layout.addLayout(search_row)
         self.results = QListWidget()
         self.results.setMaximumHeight(94)
         self.results.currentRowChanged.connect(self.select_place)
         left_layout.addWidget(self.results)
         result_row = QHBoxLayout()
-        self.place_point_button = self._button("设为单点", self.place_as_point, result_row)
-        self.place_route_button = self._button("加入路线", self.place_to_route, result_row)
+        self.place_point_button = self._button(tr("设为单点"), self.place_as_point, result_row)
+        self.place_route_button = self._button(tr("加入路线"), self.place_to_route, result_row)
         result_row.addStretch()
         left_layout.addLayout(result_row)
         self.map = QWebEngineView()
@@ -418,6 +422,10 @@ class MainWindow(QMainWindow):
         self.map.loadFinished.connect(self._map_loaded)
         map_dir = Path(__file__).parent
         map_html = (map_dir / "map.html").read_text(encoding="utf-8")
+        map_html = map_html.replace("__MAP_TEXT_0__", json.dumps(tr("地图选点功能未就绪，请重新打开程序。")))
+        map_html = map_html.replace("__MAP_TEXT_1__", json.dumps(tr("地图组件加载失败，请重新安装程序。")))
+        map_html = map_html.replace("__MAP_TEXT_2__", json.dumps(tr("未能加载部分或全部底图，请检查网络是否可访问 OpenStreetMap。")))
+        map_html = map_html.replace("__MAP_TEXT_3__", json.dumps(tr("单点定位")))
         for placeholder, asset in (
             ("__LEAFLET_CSS__", map_dir / "vendor" / "leaflet" / "leaflet.css"),
             ("__QWEBCHANNEL_JS__", map_dir / "qwebchannel.js"),
@@ -427,92 +435,92 @@ class MainWindow(QMainWindow):
         self.map.setHtml(map_html, QUrl.fromLocalFile(str(map_dir / "map.html")))
         left_layout.addWidget(self.map, 1)
         map_buttons = QHBoxLayout()
-        self.undo_button = self._button("撤销上一点", self.undo_point, map_buttons)
-        self.clear_route_button = self._button("清空路线", self.clear_route, map_buttons)
-        self.fit_button = self._button("适合窗口", lambda: self.draw_map(True), map_buttons)
+        self.undo_button = self._button(tr("撤销上一点"), self.undo_point, map_buttons)
+        self.clear_route_button = self._button(tr("清空路线"), self.clear_route, map_buttons)
+        self.fit_button = self._button(tr("适合窗口"), lambda: self.draw_map(True), map_buttons)
         left_layout.addLayout(map_buttons)
         splitter.addWidget(left)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         sidebar = QWidget()
         sidebar.setObjectName("sidebar")
         side = QVBoxLayout(sidebar)
         scroll.setWidget(sidebar)
-        scroll.setMinimumWidth(360)
+        scroll.setMinimumWidth(430 if LANGUAGE == "en" else 376)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         splitter.addWidget(scroll)
         splitter.setSizes([830, 400])
 
         self._build_device_panel(side)
 
-        single = self._box("单点定位", side)
-        self.pick_point = QCheckBox("在地图上选点")
+        single = self._box(tr("单点定位"), side)
+        self.pick_point = QCheckBox(tr("在地图上选点"))
         single.addWidget(self.pick_point)
         form = QFormLayout()
         self.latitude, self.longitude = QLineEdit("39.9042"), QLineEdit("116.4074")
-        form.addRow("纬度", self.latitude)
-        form.addRow("经度", self.longitude)
+        form.addRow(tr("纬度"), self.latitude)
+        form.addRow(tr("经度"), self.longitude)
         single.addLayout(form)
         row = QHBoxLayout()
-        self.set_button = self._button("设置定位", self.set_point, row)
-        self.clear_button = self._button("清除定位", self.clear_location, row)
+        self.set_button = self._button(tr("设置定位"), self.set_point, row)
+        self.clear_button = self._button(tr("清除定位"), self.clear_location, row)
         single.addLayout(row)
 
-        route = self._box("路径编辑", side)
-        self.name = QLineEdit("我的路线")
+        route = self._box(tr("路径编辑"), side)
+        self.name = QLineEdit(tr("我的路线"))
         self.route_editor = QComboBox()
-        self.route_editor.addItem("共用配置")
+        self.route_editor.addItem(tr("共用配置"))
         self.route_editor.currentIndexChanged.connect(self._switch_route_editor)
-        route.addWidget(QLabel("编辑路线"))
+        route.addWidget(QLabel(tr("编辑路线")))
         route.addWidget(self.route_editor)
-        self.restore_shared_button = self._button("恢复使用共用配置", self._restore_shared_route, route)
+        self.restore_shared_button = self._button(tr("恢复使用共用配置"), self._restore_shared_route, route)
         self.restore_shared_button.hide()
         route.addWidget(self.name)
         self.editor_tabs = QTabWidget()
         map_tab = QWidget()
         map_tab_layout = QVBoxLayout(map_tab)
-        route_hint = QLabel("在左侧地图单击添加路径点，拖动已有点可调整位置；终点会自动连接起点。")
+        route_hint = QLabel(tr("在左侧地图单击添加路径点，拖动已有点可调整位置；终点会自动连接起点。"))
         route_hint.setWordWrap(True)
         map_tab_layout.addWidget(route_hint)
         map_tab_layout.addStretch()
-        self.editor_tabs.addTab(map_tab, "地图绘制")
+        self.editor_tabs.addTab(map_tab, tr("地图绘制"))
         text_tab = QWidget()
         text_layout = QVBoxLayout(text_tab)
         self.route_text = QTextEdit()
-        self.route_text.setPlaceholderText("每行：纬度,经度")
+        self.route_text.setPlaceholderText(tr("每行：纬度,经度"))
         self.route_text.setMaximumHeight(115)
         self.route_text.textChanged.connect(self._text_changed)
         text_layout.addWidget(self.route_text)
-        self.apply_button = self._button("应用到地图", self.apply_text, text_layout)
-        self.editor_tabs.addTab(text_tab, "坐标文本")
+        self.apply_button = self._button(tr("应用到地图"), self.apply_text, text_layout)
+        self.editor_tabs.addTab(text_tab, tr("坐标文本"))
         route.addWidget(self.editor_tabs)
 
-        track = self._box("闭合环路生成器", side)
-        track_hint = QLabel("选直边的两个端点，直边须短于目标周长的一半。")
+        track = self._box(tr("闭合环路生成器"), side)
+        track_hint = QLabel(tr("选直边的两个端点，直边须短于目标周长的一半。"))
         track_hint.setWordWrap(True)
         track.addWidget(track_hint)
         self.perimeter = ClickToWheelDoubleSpinBox()
         self.perimeter.setRange(10, 100_000)
         self.perimeter.setValue(400)
         self.perimeter.setSuffix(" m")
-        self.perimeter.setAccessibleName("目标周长")
+        self.perimeter.setAccessibleName(tr("目标周长"))
         row = QFormLayout()
-        row.addRow("目标周长", self.perimeter)
+        row.addRow(tr("目标周长"), self.perimeter)
         track.addLayout(row)
         self.track_side = QComboBox()
-        self.track_side.addItem("右侧展开", "right")
-        self.track_side.addItem("左侧展开", "left")
+        self.track_side.addItem(tr("右侧展开"), "right")
+        self.track_side.addItem(tr("左侧展开"), "left")
         track.addWidget(self.track_side)
-        self.track_button = self._button("由两个端点生成环路", self.make_track, track)
+        self.track_button = self._button(tr("由两个端点生成环路"), self.make_track, track)
 
-        params = self._box("移动参数", side)
+        params = self._box(tr("移动参数"), side)
         form = QFormLayout()
         self.speed = ClickToWheelDoubleSpinBox()
         self.speed.setRange(.01, 100)
         self.speed.setDecimals(3)
         self.speed.setValue(5)
         self.speed.valueChanged.connect(self._sync_pace)
-        form.addRow("速度 m/s", self.speed)
+        form.addRow(tr("速度 m/s"), self.speed)
         self.pace_min, self.pace_sec = ClickToWheelSpinBox(), ClickToWheelSpinBox()
         self.pace_min.setRange(0, 999)
         self.pace_sec.setRange(0, 59)
@@ -520,59 +528,59 @@ class MainWindow(QMainWindow):
         self.pace_sec.setValue(20)
         self.pace_min.valueChanged.connect(self._sync_speed)
         self.pace_sec.valueChanged.connect(self._sync_speed)
-        form.addRow("耗时 分/公里", self.pace_min)
-        form.addRow("耗时 秒/公里", self.pace_sec)
+        form.addRow(tr("耗时 分/公里"), self.pace_min)
+        form.addRow(tr("耗时 秒/公里"), self.pace_sec)
         self.jitter = ClickToWheelDoubleSpinBox()
         self.jitter.setRange(0, 100)
         self.jitter.setValue(15)
-        form.addRow("速度抖动 ±%", self.jitter)
+        form.addRow(tr("速度抖动 ±%"), self.jitter)
         self.passes = ClickToWheelSpinBox()
         self.passes.setRange(1, 1000)
         self.passes.setValue(2)
-        form.addRow("重复次数", self.passes)
+        form.addRow(tr("重复次数"), self.passes)
         self.variation = ClickToWheelDoubleSpinBox()
         self.variation.setRange(0, 20)
         self.variation.setValue(2)
         self.variation.valueChanged.connect(lambda: self.draw_map(False))
-        form.addRow("路线偏移上限 m", self.variation)
-        self.variation.setToolTip("偏移设为 0 时使用 0.5 米上限，短路线按比例缩小。")
+        form.addRow(tr("路线偏移上限 m"), self.variation)
+        self.variation.setToolTip(tr("偏移设为 0 时使用 0.5 米上限，短路线按比例缩小。"))
         params.addLayout(form)
-        self.dynamic = QCheckBox("动态速度")
+        self.dynamic = QCheckBox(tr("动态速度"))
         params.addWidget(self.dynamic)
         self.dynamic_mode = QComboBox()
-        self.dynamic_mode.addItem("自动配置", "automatic")
-        self.dynamic_mode.addItem("自定义", "custom")
+        self.dynamic_mode.addItem(tr("自动配置"), "automatic")
+        self.dynamic_mode.addItem(tr("自定义"), "custom")
         params.addWidget(self.dynamic_mode)
         self.preset = QComboBox()
-        for name, key in (("标准波动", "standard"), ("低速波动", "lower_speed"), ("长间隔波动", "long_interval")):
+        for name, key in ((tr("标准波动"), "standard"), (tr("低速波动"), "lower_speed"), (tr("长间隔波动"), "long_interval")):
             self.preset.addItem(name, key)
         params.addWidget(self.preset)
         custom = QFormLayout()
         self.interval = ClickToWheelDoubleSpinBox()
         self.interval.setRange(.1, 20)
         self.interval.setValue(.8)
-        custom.addRow("低速间隔 km", self.interval)
+        custom.addRow(tr("低速间隔 km"), self.interval)
         self.low_min, self.low_sec = ClickToWheelSpinBox(), ClickToWheelSpinBox()
         self.low_min.setRange(1, 60)
         self.low_min.setValue(10)
         self.low_sec.setRange(0, 59)
-        custom.addRow("低速段耗时 分/公里", self.low_min)
-        custom.addRow("低速段耗时 秒/公里", self.low_sec)
+        custom.addRow(tr("低速段耗时 分/公里"), self.low_min)
+        custom.addRow(tr("低速段耗时 秒/公里"), self.low_sec)
         self.recovery = ClickToWheelDoubleSpinBox()
         self.recovery.setRange(5, 300)
         self.recovery.setValue(25)
-        custom.addRow("低速持续秒数", self.recovery)
+        custom.addRow(tr("低速持续秒数"), self.recovery)
         params.addLayout(custom)
 
         run = QHBoxLayout()
-        self.start_button = self._button("开始模拟", self.start_route, run)
+        self.start_button = self._button(tr("开始模拟"), self.start_route, run)
         self.start_button.setObjectName("primaryButton")
-        self.stop_button = self._button("停止", self.stop_route, run)
+        self.stop_button = self._button(tr("停止"), self.stop_route, run)
         self.stop_button.setObjectName("stopButton")
         self.stop_button.setEnabled(False)
         side.addLayout(run)
         side.addStretch()
-        self.status = QLabel("连接设备后点击刷新。")
+        self.status = QLabel(tr("连接设备后点击刷新。"))
         self.status.setObjectName("statusLabel")
         self.status.setWordWrap(True)
         outer.addWidget(self.status)
@@ -586,62 +594,62 @@ class MainWindow(QMainWindow):
         for widget in (self.name, self.latitude, self.longitude):
             widget.textChanged.connect(self._store_current_device_draft)
         self.route_text.textChanged.connect(self._store_current_device_draft)
-        notice = QLabel("仅在获授权的设备上测试。结束后请清除模拟定位。")
+        notice = QLabel(tr("仅在获授权的设备上测试。结束后请清除模拟定位。"))
         notice.setObjectName("noticeLabel")
         notice.setWordWrap(True)
         outer.addWidget(notice)
 
     def _build_device_panel(self, side):
-        devices = self._box("目标设备", side)
+        devices = self._box(tr("目标设备"), side)
         self.device_combo = QComboBox()
-        self.device_combo.setPlaceholderText("没有可用设备")
+        self.device_combo.setPlaceholderText(tr("没有可用设备"))
         self.device_combo.currentIndexChanged.connect(lambda _index: self._update_action_state())
         self.device_combo.currentTextChanged.connect(self.device_combo.setToolTip)
         target_row = QHBoxLayout()
         target_row.addWidget(self.device_combo, 1)
-        self.rename_device_button = self._button("设备命名", self.rename_device, target_row)
+        self.rename_device_button = self._button(tr("设备命名"), self.rename_device, target_row)
         devices.addLayout(target_row)
 
         actions = QHBoxLayout()
         self.route_targets = QToolButton()
-        self.route_targets.setText("选择模拟设备")
+        self.route_targets.setText(tr("选择模拟设备"))
         self.route_targets.setMinimumWidth(132)
         self.route_targets.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.route_targets.setMenu(QMenu(self.route_targets))
         actions.addWidget(self.route_targets)
         actions.addStretch()
-        self.refresh_button = self._button("刷新设备", self.refresh_devices, actions)
+        self.refresh_button = self._button(tr("刷新设备"), self.refresh_devices, actions)
         devices.addLayout(actions)
 
-        wireless = self._box("iPhone 无线连接", side)
+        wireless = self._box(tr("iPhone 无线连接"), side)
         ip_row = QHBoxLayout()
         self.iphone_ip = QLineEdit(self.recent_ips[0]["address"] if self.recent_ips else "")
-        self.iphone_ip.setPlaceholderText("iPhone IPv4 地址")
+        self.iphone_ip.setPlaceholderText(tr("iPhone IPv4 地址"))
         ip_row.addWidget(self.iphone_ip, 1)
-        self.ip_button = self._button("通过 IP 连接", self.connect_ios_ip, ip_row)
+        self.ip_button = self._button(tr("通过 IP 连接"), self.connect_ios_ip, ip_row)
         self.ip_button.setObjectName("primaryButton")
         wireless.addLayout(ip_row)
-        self.recent_label = QLabel("最近使用")
+        self.recent_label = QLabel(tr("最近使用"))
         wireless.addWidget(self.recent_label)
         self.recent_combo = QComboBox()
         self.recent_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         wireless.addWidget(self.recent_combo)
         recent_row = QHBoxLayout()
-        self.reconnect_button = self._button("重新连接", self.reconnect_recent_ip, recent_row)
-        self.rename_recent_device_button = self._button("设备命名", self.rename_recent_device, recent_row)
-        self.rename_ip_button = self._button("网络命名", self.rename_recent_ip, recent_row)
+        self.reconnect_button = self._button(tr("重新连接"), self.reconnect_recent_ip, recent_row)
+        self.rename_recent_device_button = self._button(tr("设备命名"), self.rename_recent_device, recent_row)
+        self.rename_ip_button = self._button(tr("网络命名"), self.rename_recent_ip, recent_row)
         wireless.addLayout(recent_row)
         self._show_recent_ips()
 
         setup = QWidget()
         setup_layout = QVBoxLayout(setup)
         setup_layout.setContentsMargins(8, 0, 0, 0)
-        hint = QLabel("用 USB 连接并选中 iPhone，再开启无线连接。")
+        hint = QLabel(tr("用 USB 连接并选中 iPhone，再开启无线连接。"))
         hint.setWordWrap(True)
         setup_layout.addWidget(hint)
         setup_actions = QHBoxLayout()
-        self.wireless_button = self._button("开启无线连接", self.prepare_ios_wireless, setup_actions)
-        self._button("检查 iOS 驱动", self.check_ios_drivers, setup_actions)
+        self.wireless_button = self._button(tr("开启无线连接"), self.prepare_ios_wireless, setup_actions)
+        self._button(tr("检查 iOS 驱动"), self.check_ios_drivers, setup_actions)
         setup_layout.addLayout(setup_actions)
         self.driver_guide = QLabel()
         self.driver_guide.setTextFormat(Qt.RichText)
@@ -649,11 +657,11 @@ class MainWindow(QMainWindow):
         self.driver_guide.setWordWrap(True)
         self.driver_guide.hide()
         setup_layout.addWidget(self.driver_guide)
-        self.repair_button = self._button("一键补全 iOS 驱动", self.repair_ios_drivers, setup_layout)
+        self.repair_button = self._button(tr("一键补全 iOS 驱动"), self.repair_ios_drivers, setup_layout)
         self.repair_button.hide()
 
         disclosure = QToolButton()
-        disclosure.setText("首次无线配对")
+        disclosure.setText(tr("首次无线配对"))
         disclosure.setCheckable(True)
         disclosure.setAutoRaise(True)
         disclosure.setArrowType(Qt.ArrowType.RightArrow)
@@ -681,7 +689,7 @@ class MainWindow(QMainWindow):
             self._apply_style()
 
     def _show_research_notice(self):
-        QMessageBox.warning(self, "使用须知", RESEARCH_NOTICE, QMessageBox.Ok)
+        QMessageBox.warning(self, tr("使用须知"), RESEARCH_NOTICE, QMessageBox.Ok)
         self.settings["research_notice_acknowledged"] = True
         self._write_json(SETTINGS, self.settings)
 
@@ -689,9 +697,9 @@ class MainWindow(QMainWindow):
         version = current_version()
         notes = load_release_notes(version)
         if notes and self.settings.get("last_shown_release_version") != version:
-            content = ("重大更新\n" + "\n".join(f"• {item}" for item in notes.highlights)
-                       + "\n\n问题修复\n" + "\n".join(f"• {item}" for item in notes.fixes))
-            QMessageBox.information(self, f"AnyWay {version} 更新内容", content, QMessageBox.Ok)
+            content = (tr("重大更新\n") + "\n".join(f"• {item}" for item in notes.highlights)
+                       + tr("\n\n问题修复\n") + "\n".join(f"• {item}" for item in notes.fixes))
+            QMessageBox.information(self, tr("AnyWay {0} 更新内容", version), content, QMessageBox.Ok)
             self.settings["last_shown_release_version"] = version
             self._write_json(SETTINGS, self.settings)
         if not self.settings.get("research_notice_acknowledged", False):
@@ -726,7 +734,7 @@ class MainWindow(QMainWindow):
             self._apply_style()
             self.draw_map(True)
         else:
-            self.status.setText("地图加载失败：本软件接入境外 OpenStreetMap 地图服务，中国大陆暂不可用。")
+            self.status.setText(tr("加载地图失败，请检查网络和 OpenStreetMap 访问情况。"))
 
     def _js(self, function, *args):
         if self.map_ready:
@@ -762,14 +770,14 @@ class MainWindow(QMainWindow):
         if self.pick_point.isChecked():
             self.latitude.setText(str(latitude))
             self.longitude.setText(str(longitude))
-            self.status.setText("已选择单点；点击“设置定位”应用到设备。")
+            self.status.setText(tr("已选择单点；点击“设置定位”应用到设备。"))
         elif self.text_pending:
-            self.status.setText("请先点击“应用到地图”，再继续添加点。")
+            self.status.setText(tr("请先点击“应用到地图”，再继续添加点。"))
             return
         elif len(self.points) < 10_000:
             self.points.append(point)
             self._sync_text()
-            self.status.setText(f"已添加第 {len(self.points)} 个路径点。")
+            self.status.setText(tr("已添加第 {0} 个路径点。", len(self.points)))
         self.draw_map(False)
 
     def map_point_moved(self, index, latitude, longitude):
@@ -783,7 +791,7 @@ class MainWindow(QMainWindow):
             return
         self._sync_text()
         self.draw_map(False)
-        self.status.setText(f"已移动第 {index + 1} 个路径点。")
+        self.status.setText(tr("已移动第 {0} 个路径点。", index + 1))
 
     def _text_changed(self):
         self.text_pending = True
@@ -804,7 +812,7 @@ class MainWindow(QMainWindow):
             self._store_current_device_draft()
             self._update_action_state()
             self.draw_map(True)
-            self.status.setText(f"已应用 {len(self.points)} 个路径点。")
+            self.status.setText(tr("已应用 {0} 个路径点。", len(self.points)))
         except ValueError as exc:
             self.status.setText(str(exc))
 
@@ -823,11 +831,11 @@ class MainWindow(QMainWindow):
         try:
             points = parse_points(self.route_text.toPlainText()) if self.text_pending else self.points
             if len(points) != 2:
-                raise ValueError("生成环路需要恰好两个端点。")
+                raise ValueError(tr("生成环路需要恰好两个端点。"))
             self.points = generate_track(points[0], points[1], self.track_side.currentData(), self.perimeter.value())
             self._sync_text()
             self.draw_map(True)
-            self.status.setText(f"已生成 {route_length(self.points):.1f} 米闭合环路。")
+            self.status.setText(tr("已生成 {0} 米闭合环路。", f'{route_length(self.points):.1f}'))
         except ValueError as exc:
             self.status.setText(str(exc))
 
@@ -861,10 +869,10 @@ class MainWindow(QMainWindow):
     def save_config(self):
         try:
             config = self._configuration()
-            path, _ = QFileDialog.getSaveFileName(self, "保存配置", config.name + ".json", "JSON (*.json)")
+            path, _ = QFileDialog.getSaveFileName(self, tr("保存配置"), config.name + ".json", "JSON (*.json)")
             if path:
                 Path(path).write_text(config.to_json(), encoding="utf-8")
-                self.status.setText("配置已保存：" + path)
+                self.status.setText(tr("配置已保存：") + path)
         except (ValueError, OSError) as exc:
             self.status.setText(str(exc))
 
@@ -872,10 +880,10 @@ class MainWindow(QMainWindow):
         try:
             points = parse_points(self.route_text.toPlainText()) if self.text_pending else self.points
             data = gpx.encode([points or [self._single_coordinate()]])
-            path, _ = QFileDialog.getSaveFileName(self, "导出坐标 GPX", self.name.text() + ".gpx", "GPX (*.gpx)")
+            path, _ = QFileDialog.getSaveFileName(self, tr("导出坐标 GPX"), self.name.text() + ".gpx", "GPX (*.gpx)")
             if path:
                 Path(path).write_bytes(data)
-                self.status.setText("已导出 GPX 坐标。")
+                self.status.setText(tr("已导出 GPX 坐标。"))
         except (ValueError, OSError) as exc:
             self.status.setText(str(exc))
 
@@ -883,21 +891,21 @@ class MainWindow(QMainWindow):
         segments = document.segments
         index = 0
         if len(segments) > 1:
-            choices = [f"第 {i} 段 · {len(s)} 个点" for i, s in enumerate(segments, 1)]
-            chosen, ok = QInputDialog.getItem(self, "选择分段", "只导入所选分段，不连接其他分段。", choices, 0, False)
+            choices = [tr("第 {0} 段 · {1} 个点", i, len(s)) for i, s in enumerate(segments, 1)]
+            chosen, ok = QInputDialog.getItem(self, tr("选择分段"), tr("只导入所选分段，不连接其他分段。"), choices, 0, False)
             if not ok:
                 return
             index = choices.index(chosen)
         points = segments[index]
-        detail = [f"{len(points)} 个点 · WGS-84"]
+        detail = [tr("{0} 个点 · WGS-84", len(points))]
         if points[0] != points[-1]:
-            detail.append("这是开放轨迹。播放时将从终点直线返回起点。导出 GPX 时仍保留原点序。")
+            detail.append(tr("这是开放轨迹。播放时将从终点直线返回起点。导出 GPX 时仍保留原点序。"))
         elif len(points) == 1:
-            detail.append("此分段将作为单点导入。")
+            detail.append(tr("此分段将作为单点导入。"))
         if document.has_metadata:
-            detail.append("仅导入坐标。时间、海拔和其他元数据不会保存或控制速度。")
-        detail.append("是否确认并替换当前编辑的坐标？")
-        if QMessageBox.question(self, "导入 GPX", "\n".join(detail),
+            detail.append(tr("仅导入坐标。时间、海拔和其他元数据不会保存或控制速度。"))
+        detail.append(tr("是否确认并替换当前编辑的坐标？"))
+        if QMessageBox.question(self, tr("导入 GPX"), "\n".join(detail),
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         selected = document.selected(index, allow_return=True)
@@ -907,10 +915,10 @@ class MainWindow(QMainWindow):
         self.editor_tabs.setCurrentIndex(0)
         self._sync_text()
         self.draw_map(True)
-        self.status.setText(f"已导入 GPX，共 {len(selected)} 个点。")
+        self.status.setText(tr("已导入 GPX，共 {0} 个点。", len(selected)))
 
     def import_config(self):
-        path, _ = QFileDialog.getOpenFileName(self, "导入配置", "", "JSON / GPX (*.json *.gpx)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("导入配置"), "", "JSON / GPX (*.json *.gpx)")
         if not path:
             return
         try:
@@ -920,9 +928,9 @@ class MainWindow(QMainWindow):
                 return
             config = Configuration.from_json(data.decode("utf-8"))
             self._apply_config(config)
-            self.status.setText("配置已导入：" + path)
+            self.status.setText(tr("配置已导入：") + path)
         except (ValueError, OSError, KeyError, TypeError) as exc:
-            self.status.setText("导入失败：" + str(exc))
+            self.status.setText(tr("导入失败：") + str(exc))
 
     def _apply_config(self, c):
         self.name.setText(c.name)
@@ -950,7 +958,7 @@ class MainWindow(QMainWindow):
         self._refreshing = True
         self._refresh_ip_choices.clear()
         self._update_action_state()
-        scan_status = "正在刷新已发现的设备…"
+        scan_status = tr("正在刷新已发现的设备…")
         self.status.setText(scan_status)
         results, errors = {}, {}
 
@@ -980,7 +988,7 @@ class MainWindow(QMainWindow):
                 if show_status:
                     scan_status = self.status.text()
             except Exception as exc:
-                self.status.setText(f"刷新设备列表失败：{exc}")
+                self.status.setText(tr("刷新设备列表失败：{0}", exc))
             finally:
                 self._update_action_state()
 
@@ -1024,11 +1032,11 @@ class MainWindow(QMainWindow):
             self._usb_iphones.update(usb_iphones)
         for kind, identifier in devices:
             transport = direct_addresses.get(identifier) or iphone_transports.get(identifier)
-            label = ("iOS 设备 · " + identifier[-8:] +
+            label = (tr("iOS 设备 · ") + identifier[-8:] +
                      (" · " + transport if transport else "") +
-                     (" · 请开启开发者模式" if identifier in developer_mode_required else "") if kind == "ios"
-                     else "HarmonyOS 设备 · " + identifier if kind == "harmony"
-                     else "Android 设备 · " + identifier)
+                     (tr(" · 请开启开发者模式") if identifier in developer_mode_required else "") if kind == "ios"
+                     else tr("HarmonyOS 设备 · ") + identifier if kind == "harmony"
+                     else tr("Android 设备 · ") + identifier)
             target = (kind, identifier)
             index = self._show_device(target, label)
             if target == previous:
@@ -1040,13 +1048,13 @@ class MainWindow(QMainWindow):
         if not show_status:
             return
         if not complete:
-            self.status.setText(f"已找到 {self.device_combo.count()} 台设备，正在继续搜索…"
-                                if self.device_combo.count() else "正在刷新已发现的设备…")
+            self.status.setText(tr("已找到 {0} 台设备，正在继续搜索…", self.device_combo.count())
+                                if self.device_combo.count() else tr("正在刷新已发现的设备…"))
             return
-        self.status.setText((f"找到 {len(devices)} 台设备。" if devices else "未找到设备。")
+        self.status.setText((tr("找到 {0} 台设备。", len(devices)) if devices else tr("未找到设备。"))
                             + (" " + "；".join(errors) if errors and not devices else ""))
         if developer_mode_required:
-            self.status.setText("已尝试显示 iPhone 开发者模式开关。请在手机的设置 → 隐私与安全性 → 开发者模式中开启，并按提示重启确认。")
+            self.status.setText(tr("已尝试显示 iPhone 开发者模式开关。请在手机的设置 → 隐私与安全性 → 开发者模式中开启，并按提示重启确认。"))
             guided = set(self.settings.get("developer_mode_guide_shown_udids", []))
             first = next((udid for udid in developer_mode_required if udid not in guided), None)
             if first:
@@ -1054,10 +1062,10 @@ class MainWindow(QMainWindow):
                 self.settings["developer_mode_guide_shown_udids"] = sorted(guided)
                 self._write_json(SETTINGS, self.settings)
         if harmony_attached:
-            self.status.setText("已连接华为 USB 设备，但未找到 hdc。请安装华为官方 Command Line Tools 后重新刷新设备。")
+            self.status.setText(tr("已连接华为 USB 设备，但未找到 hdc。请安装华为官方 Command Line Tools 后重新刷新设备。"))
 
     def check_ios_drivers(self):
-        self._task(probe_ios_drivers, self._show_driver_diagnosis, "正在检查 iOS 驱动…")
+        self._task(probe_ios_drivers, self._show_driver_diagnosis, tr("正在检查 iOS 驱动…"))
 
     def _show_device(self, target, default_label):
         index = next((i for i in range(self.device_combo.count())
@@ -1082,7 +1090,7 @@ class MainWindow(QMainWindow):
 
     def _edit_device_name(self, target):
         key = ":".join(target)
-        name, ok = QInputDialog.getText(self, "设备名称", "设备名称（留空恢复默认显示）",
+        name, ok = QInputDialog.getText(self, tr("设备名称"), tr("设备名称（留空恢复默认显示）"),
                                         text=self.device_aliases.get(key, ""))
         if ok:
             if name.strip():
@@ -1101,7 +1109,7 @@ class MainWindow(QMainWindow):
         self.recent_combo.clear()
         for row in self.recent_ips:
             phone = self.device_aliases.get("ios:" + row["udid"], "iPhone · " + row["udid"][-8:])
-            network = f'网络：{row["name"]} · ' if row["name"] else ""
+            network = tr("网络：{0} · ", row['name']) if row["name"] else ""
             label = f'{phone} · {network}{row["address"]}'
             self.recent_combo.addItem(label)
             self.recent_combo.setItemData(self.recent_combo.count() - 1, label, Qt.ItemDataRole.ToolTipRole)
@@ -1115,7 +1123,7 @@ class MainWindow(QMainWindow):
         if index < 0:
             return
         entry = self.recent_ips[index]
-        name, ok = QInputDialog.getText(self, "网络名称", "网络名称（留空恢复默认显示）", text=entry["name"])
+        name, ok = QInputDialog.getText(self, tr("网络名称"), tr("网络名称（留空恢复默认显示）"), text=entry["name"])
         if ok:
             entry["name"] = name.strip()
             self.settings["recent_ip_connections"] = self.recent_ips
@@ -1134,7 +1142,7 @@ class MainWindow(QMainWindow):
 
     def _connect_ios_address(self, address, expected):
         if not address:
-            self.status.setText("请输入 iPhone 的 Wi-Fi IPv4 地址。")
+            self.status.setText(tr("请输入 iPhone 的 Wi-Fi IPv4 地址。"))
             return
 
         def connected(udid):
@@ -1150,38 +1158,35 @@ class MainWindow(QMainWindow):
             index = self._show_device(target, label)
             self.device_combo.setCurrentIndex(index)
             self._sync_route_devices()
-            self.status.setText(f"已连接 {address}，定位服务可用。")
+            self.status.setText(tr("已连接 {0}，定位服务可用。", address))
 
         def show_hotspot(message):
             answer = QMessageBox.question(
-                self, "未能通过 IP 连接 iPhone",
-                message + "\n\n要打开 Windows 移动热点设置吗？开启热点后，让 iPhone 加入该网络，再点击“刷新”。",
+                self, tr("未能通过 IP 连接 iPhone"),
+                message + tr("\n\n要打开 Windows 移动热点设置吗？开启热点后，让 iPhone 加入该网络，再点击“刷新”。"),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if answer == QMessageBox.Yes:
                 QDesktopServices.openUrl(QUrl("ms-settings:network-mobilehotspot"))
 
-        self._device_task(lambda: check_ip(address, expected), connected, "正在验证 iPhone 配对和定位服务…", show_hotspot)
+        self._device_task(lambda: check_ip(address, expected), connected, tr("正在验证 iPhone 配对和定位服务…"), show_hotspot)
 
     def prepare_ios_wireless(self):
         device = self.device_combo.currentData()
         if not device or device[0] != "ios" or device[1] not in self._usb_iphones:
-            QMessageBox.information(self, "开启 iPhone 无线连接", "请先用 USB 连接并选中 iPhone。")
+            QMessageBox.information(self, tr("开启 iPhone 无线连接"), tr("请先用 USB 连接并选中 iPhone。"))
             return
         self._device_task(lambda: prepare_wireless(device[1]), self._wireless_prepared,
-                          "正在为 iPhone 开启无线连接…")
+                          tr("正在为 iPhone 开启无线连接…"))
 
     def _wireless_prepared(self, _result):
-        self.status.setText("无线连接已准备好。拔掉数据线后，保持同一网络并点击刷新。")
+        self.status.setText(tr("无线连接已准备好。拔掉数据线后，保持同一网络并点击刷新。"))
         if self.settings.get("hide_wireless_guide", False):
             return
         dialog = QMessageBox(self)
-        dialog.setWindowTitle("iPhone 无线连接已准备好")
+        dialog.setWindowTitle(tr("iPhone 无线连接已准备好"))
         dialog.setIcon(QMessageBox.Information)
-        dialog.setText("拔掉 USB 数据线后，选择以下任一种连接方式：\n\n"
-                       "方案 1：让电脑和 iPhone 连接同一个私人局域网。\n"
-                       "方案 2：在 iPhone 开启个人热点，让电脑连接该热点。\n\n"
-                       "连接后点击“刷新”。局域网搜不到设备时，可在“目标设备”中输入 iPhone 的 Wi-Fi IPv4 地址直连。")
-        skip = QCheckBox("勾选后不再显示此内容")
+        dialog.setText(tr("拔掉 USB 数据线后，选择以下任一种连接方式：\n\n方案 1：让电脑和 iPhone 连接同一个私人局域网。\n方案 2：在 iPhone 开启个人热点，让电脑连接该热点。\n\n连接后点击“刷新”。局域网搜不到设备时，可在“目标设备”中输入 iPhone 的 Wi-Fi IPv4 地址直连。"))
+        skip = QCheckBox(tr("勾选后不再显示此内容"))
         dialog.setCheckBox(skip)
         dialog.setStandardButtons(QMessageBox.Ok)
         dialog.exec()
@@ -1204,12 +1209,12 @@ class MainWindow(QMainWindow):
             self.status.setText(message)
         self.repair_button.setEnabled(False)
         self._device_task(install_apple_devices, finished,
-                          "正在通过微软商店安装 Apple Devices…", failed)
+                          tr("正在通过微软商店安装 Apple Devices…"), failed)
 
     def _target(self):
         target = self.device_combo.currentData()
         if not target:
-            raise ValueError("请先连接并选择设备。")
+            raise ValueError(tr("请先连接并选择设备。"))
         return self._backend(target), target[1]
 
     def _backend(self, target):
@@ -1229,8 +1234,8 @@ class MainWindow(QMainWindow):
             backend, identifier = self._target()
             point = self._single_coordinate()
             self._device_task(lambda: backend.set(identifier, point),
-                              lambda _: self.status.setText(f"已设置定位：{point.latitude:.8f},{point.longitude:.8f}"),
-                              "正在设置定位…")
+                              lambda _: self.status.setText(tr("已设置定位：{0},{1}", f'{point.latitude:.8f}', f'{point.longitude:.8f}')),
+                              tr("正在设置定位…"))
         except ValueError as exc:
             self.status.setText(str(exc))
 
@@ -1240,7 +1245,7 @@ class MainWindow(QMainWindow):
         try:
             backend, identifier = self._target()
             self._device_task(lambda: backend.clear(identifier),
-                              lambda _: self.status.setText("已清除模拟定位。"), "正在清除定位…")
+                              lambda _: self.status.setText(tr("已清除模拟定位。")), tr("正在清除定位…"))
         except ValueError as exc:
             self.status.setText(str(exc))
 
@@ -1250,7 +1255,7 @@ class MainWindow(QMainWindow):
         menu.clear()
         self.route_editor.blockSignals(True)
         self.route_editor.clear()
-        self.route_editor.addItem("共用配置")
+        self.route_editor.addItem(tr("共用配置"))
         for index in range(self.device_combo.count()):
             target = self.device_combo.itemData(index)
             label = self.device_combo.itemText(index)
@@ -1262,7 +1267,7 @@ class MainWindow(QMainWindow):
             if target == self._route_scope:
                 self.route_editor.setCurrentIndex(self.route_editor.count() - 1)
         if self._route_scope and not self.route_editor.currentData():
-            self.route_editor.addItem("已断开的设备", self._route_scope)
+            self.route_editor.addItem(tr("已断开的设备"), self._route_scope)
             self.route_editor.setCurrentIndex(self.route_editor.count() - 1)
         self.route_editor.blockSignals(False)
         self.route_editor.setToolTip(self.route_editor.currentText())
@@ -1314,10 +1319,10 @@ class MainWindow(QMainWindow):
     def _run_configuration(self, draft):
         points = [Coordinate(**point) for point in draft["points"]]
         if len(points) < 2 or route_length(points) < .001:
-            raise ValueError("每台设备的路线至少需要两个不同的路径点。")
+            raise ValueError(tr("每台设备的路线至少需要两个不同的路径点。"))
         plan = DynamicPlan(draft["dynamicMode"], preset_from_wire(draft["dynamicPreset"]), draft["interval"],
                            draft["lowMinutes"] * 60 + draft["lowSeconds"], draft["recovery"])
-        config = Configuration("路线", points[0], points, draft["speed"], draft["jitter"], draft["passes"],
+        config = Configuration(tr("路线"), points[0], points, draft["speed"], draft["jitter"], draft["passes"],
                                draft["pathVariation"], draft["dynamicSpeed"], plan)
         config.validate()
         return config
@@ -1352,7 +1357,7 @@ class MainWindow(QMainWindow):
             for target in targets:
                 draft = current if target == self._route_scope else self._device_drafts.get(target, shared)
                 if draft["textPending"]:
-                    raise ValueError("请先在对应路线中点击“应用到地图”，再开始模拟。")
+                    raise ValueError(tr("请先在对应路线中点击“应用到地图”，再开始模拟。"))
                 configurations[target] = self._run_configuration(draft)
             self._run_errors = []
             self._stopping = False
@@ -1396,7 +1401,7 @@ class MainWindow(QMainWindow):
         if self._run_errors:
             self.status.setText("；".join(self._run_errors))
         else:
-            self.status.setText("路径模拟已停止。" if self._stopping else "路径模拟完成。")
+            self.status.setText(tr("路径模拟已停止。") if self._stopping else tr("路径模拟完成。"))
         self._finish_pending_device_refresh()
         self._update_action_state()
         self.draw_map(False)
@@ -1458,7 +1463,7 @@ class MainWindow(QMainWindow):
             for runner in self.runners.values():
                 runner.stop_event.set()
             self._update_action_state()
-            self.status.setText("正在停止…")
+            self.status.setText(tr("正在停止…"))
 
     def _reset_search(self):
         self.search_requests.begin()
@@ -1471,7 +1476,7 @@ class MainWindow(QMainWindow):
         query = self.search_input.text().strip()
         self._reset_search()
         if not query:
-            self.status.setText("请输入地点或 WGS-84 纬度, 经度。")
+            self.status.setText(tr("请输入地点或 WGS-84 纬度, 经度。"))
             return
         try:
             point = coordinate_query(query)
@@ -1479,8 +1484,8 @@ class MainWindow(QMainWindow):
             self.status.setText(str(error))
             return
         if not point and ENDPOINT == DEMO and not self.settings.get("photon_demo"):
-            if QMessageBox.question(self, "在线地点搜索",
-                    "地名将发送到 Photon 演示服务，仅适合偶尔查询。频繁使用请配置 ANYWAY_PHOTON_URL。坐标始终离线解析。继续吗？",
+            if QMessageBox.question(self, tr("在线地点搜索"),
+                    tr("地名将发送到 Photon 演示服务，仅适合偶尔查询。频繁使用请配置 ANYWAY_PHOTON_URL。坐标始终离线解析。继续吗？"),
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
                 return
             self.settings["photon_demo"] = True
@@ -1493,8 +1498,8 @@ class MainWindow(QMainWindow):
         number = self.search_requests.begin()
         self._task(lambda: search_places(query),
                    lambda places: self.search_requests.deliver(number, self._search_done, places),
-                   "正在搜索地点…",
-                   lambda detail: self.search_requests.deliver(number, self.status.setText, f"搜索失败：{detail}"))
+                   tr("正在搜索地点…"),
+                   lambda detail: self.search_requests.deliver(number, self.status.setText, tr("搜索失败：{0}", detail)))
 
     def _search_done(self, places):
         self.places = places
@@ -1503,7 +1508,7 @@ class MainWindow(QMainWindow):
             self.results.addItem(place["name"] + " · " + place["subtitle"][:70])
         if places:
             self.results.setCurrentRow(0)
-        self.status.setText(f"找到 {len(places)} 个地点。" if places else "没有找到匹配地点。")
+        self.status.setText(tr("找到 {0} 个地点。", len(places)) if places else tr("没有找到匹配地点。"))
 
     def select_place(self, index):
         self.selected_place = self.places[index] if 0 <= index < len(self.places) else None
@@ -1528,31 +1533,38 @@ class MainWindow(QMainWindow):
 
     def show_history(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle("搜索历史")
+        dialog.setWindowTitle(tr("搜索历史"))
         layout = QVBoxLayout(dialog)
         listing = QListWidget()
         listing.addItems(self.settings.get("history", []))
         listing.itemActivated.connect(lambda item: (self.search_input.setText(item.text()), dialog.accept(), self.search()))
         layout.addWidget(listing)
-        self._button("清除历史", lambda: (self.settings.update(history=[]), self._write_json(SETTINGS, self.settings), listing.clear()), layout)
+        self._button(tr("清除历史"), lambda: (self.settings.update(history=[]), self._write_json(SETTINGS, self.settings), listing.clear()), layout)
         dialog.exec()
 
     def show_settings(self, expand_update=False):
         dialog = QDialog(self)
-        dialog.setWindowTitle("设置")
+        dialog.setWindowTitle(tr("设置"))
         layout = QVBoxLayout(dialog)
-        restore = QCheckBox("启动时恢复上次路线")
+        restore = QCheckBox(tr("启动时恢复上次路线"))
         restore.setChecked(self.settings.get("restore", True))
-        auto = QCheckBox("启动时自动刷新设备")
+        auto = QCheckBox(tr("启动时自动刷新设备"))
         auto.setChecked(self.settings.get("auto_refresh", True))
         layout.addWidget(restore)
         layout.addWidget(auto)
         appearance = QComboBox()
-        for title, key in (("跟随系统", "system"), ("浅色", "light"), ("深色", "dark")):
+        for title, key in ((tr("跟随系统"), "system"), (tr("浅色"), "light"), (tr("深色"), "dark")):
             appearance.addItem(title, key)
         appearance.setCurrentIndex(max(0, appearance.findData(self.settings.get("appearance", "system"))))
         appearance.currentIndexChanged.connect(lambda: self._set_appearance(appearance.currentData()))
-        layout.addWidget(QLabel("外观"))
+        language = QComboBox()
+        language.setAccessibleName(tr("语言"))
+        for title, key in ((tr("跟随系统"), "system"), ("English", "en"), ("简体中文", "zh")):
+            language.addItem(title, key)
+        language.setCurrentIndex(max(0, language.findData(self.settings.get("language", "system"))))
+        layout.addWidget(QLabel(tr("语言") + "  ·  " + tr("重启应用后生效")))
+        layout.addWidget(language)
+        layout.addWidget(QLabel(tr("外观")))
         layout.addWidget(appearance)
         self.update_settings = UpdateSettings(current_version(), lambda: self.check_for_updates(manual=True),
                                               self._ignore_update)
@@ -1560,12 +1572,12 @@ class MainWindow(QMainWindow):
         self._refresh_update_settings()
         if expand_update:
             self.update_settings.toggle.setChecked(True)
-        self._button("清除搜索历史", lambda: self.settings.update(history=[]), layout)
-        self._button("清除路线记忆", self._clear_draft, layout)
-        self._button("完成", dialog.accept, layout)
+        self._button(tr("清除搜索历史"), lambda: self.settings.update(history=[]), layout)
+        self._button(tr("清除路线记忆"), self._clear_draft, layout)
+        self._button(tr("完成"), dialog.accept, layout)
         dialog.exec()
         self.update_settings = None
-        self.settings.update(restore=restore.isChecked(), auto_refresh=auto.isChecked())
+        self.settings.update(language=language.currentData(), restore=restore.isChecked(), auto_refresh=auto.isChecked())
         self._write_json(SETTINGS, self.settings)
 
     def _set_appearance(self, mode):
@@ -1609,17 +1621,17 @@ class MainWindow(QMainWindow):
                 self.update_banner.hide()
             self._update_result = result
             if not manual and result.should_prompt(self.settings.get("ignored_update_version", "")):
-                self.update_banner_text.setText(f"AnyWay {result.latest} 已发布")
+                self.update_banner_text.setText(tr("AnyWay {0} 已发布", result.latest))
                 self.update_banner.show()
         self._refresh_update_settings()
         if manual and (result.error or not result.available):
-            message = f"无法连接 GitHub：{result.error}" if result.error else f"当前已是最新版本（{result.current}）。"
-            QMessageBox.information(self, "检查更新", message)
+            message = tr("无法连接 GitHub：{0}", result.error) if result.error else tr("当前已是最新版本（{0}）。", result.current)
+            QMessageBox.information(self, tr("检查更新"), message)
 
     def _update_check_failed(self, message):
         self._update_check_running = False
         self._refresh_update_settings()
-        self.status.setText(f"检查更新失败：{message}")
+        self.status.setText(tr("检查更新失败：{0}", message))
 
     def _clear_draft(self):
         self._cleared_draft_snapshot = self._draft_data() if self._route_scope is None else self._shared_draft
@@ -1657,9 +1669,9 @@ class MainWindow(QMainWindow):
         try:
             preset = preset_from_wire(data["dynamicPreset"])
             if data["dynamicMode"] not in ("automatic", "custom"):
-                raise ValueError("动态速度方案无效。")
+                raise ValueError(tr("动态速度方案无效。"))
         except (ValueError, KeyError, TypeError):
-            self.status.setText("无法识别草稿中的速度方案。原草稿已保留。")
+            self.status.setText(tr("无法识别草稿中的速度方案。原草稿已保留。"))
             self._invalid_saved_draft = self._draft_data()
             return
         try:
@@ -1691,11 +1703,11 @@ class MainWindow(QMainWindow):
             self._stopping = True
             for runner in self.runners.values():
                 runner.stop_event.set()
-            self.status.setText("正在停止路线并清除定位…")
+            self.status.setText(tr("正在停止路线并清除定位…"))
         # Finish in-flight set/clear operations before clearing active mock providers.
         if not self.pool.waitForDone(5000):
             event.ignore()
-            QMessageBox.information(self, "请稍候", "设备定位操作仍在进行，请稍后再关闭。")
+            QMessageBox.information(self, tr("请稍候"), tr("设备定位操作仍在进行，请稍后再关闭。"))
             return
         self._save_draft()
         for session in self.ios_sessions.values():
@@ -1709,6 +1721,12 @@ def main():
     migrate_legacy_data()
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    locale = QLocale("zh_CN" if LANGUAGE == "zh" else "en_US")
+    locale.setNumberOptions(QLocale.NumberOption.OmitGroupSeparator)
+    QLocale.setDefault(locale)
+    translator = QTranslator(app)
+    if LANGUAGE == "zh" and translator.load("qtbase_zh_CN", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        app.installTranslator(translator)
     resource_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
     app.setWindowIcon(QIcon(str(resource_root / "assets" / "app-icon.png")))
     window = MainWindow()

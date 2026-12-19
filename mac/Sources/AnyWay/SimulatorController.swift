@@ -139,6 +139,11 @@ enum DeviceBackend {
 
 @MainActor
 final class SimulatorController: ObservableObject {
+    @Published private(set) var pair = RolePair()
+    @Published private(set) var clock = PlaybackClock()
+    @Published private(set) var starts = FirstWrites()
+    @Published private(set) var owned = [String: LocationDevice]()
+    @Published private(set) var restorePending = false
     @Published var journal = LabJournal()
     @Published var faultPlan = FaultPlan.off
     @Published private(set) var writeLog = WriteLog()
@@ -157,7 +162,14 @@ final class SimulatorController: ObservableObject {
     @Published private(set) var deviceNames: [String: String]
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    private let writePoint: @Sendable (Coordinate, LocationDevice) throws -> Void
+    private let resetPoint: @Sendable (LocationDevice) throws -> Void
+
+    init(defaults: UserDefaults = .standard,
+         write: @escaping @Sendable (Coordinate, LocationDevice) throws -> Void = { try DeviceBackend.set($0, device: $1) },
+         reset: @escaping @Sendable (LocationDevice) throws -> Void = { try DeviceBackend.clear(device: $0) }) {
+        writePoint = write
+        resetPoint = reset
         self.defaults = defaults
         recentIPs = RecentIPConnection.load(from: defaults)
         deviceNames = defaults.dictionary(forKey: "deviceAliases") as? [String: String] ?? [:]
@@ -170,6 +182,30 @@ final class SimulatorController: ObservableObject {
 
     var selectedDevices: [LocationDevice] {
         devices.filter { selectedDeviceIDs.contains($0.id) }
+    }
+
+    var runTargets: [LocationDevice] {
+        guard pair.enabled else { return selectedDevices }
+        return [pair.a, pair.b].compactMap { id in devices.first { $0.id == id } }
+    }
+
+    func configurePair(_ value: RolePair) throws {
+        guard !isBusy else { throw SimctlError.failed(L("请先解决仍在运行的设备任务。")) }
+        try value.validate(available: Set(devices.map(\.id)))
+        pair = value
+        starts = FirstWrites()
+    }
+
+    func changeRate(_ rate: Double) {
+        clock.change(ProcessInfo.processInfo.systemUptime, rate: rate)
+    }
+
+    func togglePause() {
+        guard isRunning, !restorePending else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        clock.change(now, paused: !clock.paused)
+        journal.pause(clock.paused, now: now)
+        status = clock.paused ? L("已暂停，保留最后写入的位置。") : L("已继续回放。")
     }
 
     var hasSelectedDevices: Bool { !selectedDevices.isEmpty }
@@ -288,6 +324,8 @@ final class SimulatorController: ObservableObject {
         let targets = selectedDevices
         isApplying = true
         status = L("正在向 {0} 台设备设置定位…", "\(targets.count)")
+        for device in targets { owned[device.id] = device }
+        let write = writePoint
         Task {
             defer { isApplying = false }
             let failures = await apply(to: targets, success: { device in
@@ -295,19 +333,37 @@ final class SimulatorController: ObservableObject {
                     self.journal.begin(device.id, alias: self.deviceNames[device.id] ?? device.name, mode: "manual")
                 }
                 self.journal.sent(device.id, point: coordinate, now: ProcessInfo.processInfo.systemUptime)
-            }) { try DeviceBackend.set(coordinate, device: $0) }
+            }) { try write(coordinate, $0) }
             status = resultStatus(action: L("设置定位"), count: targets.count, failures: failures)
         }
     }
 
     func clear() {
         guard !isBusy, hasSelectedDevices else { return }
-        let targets = selectedDevices
+        clearTargets(selectedDevices)
+    }
+
+    func restoreAll() {
+        guard !isApplying, !owned.isEmpty else { return }
+        if isRunning {
+            restorePending = true
+            stop()
+        } else {
+            clearTargets(Array(owned.values))
+        }
+    }
+
+    private func clearTargets(_ targets: [LocationDevice]) {
         isApplying = true
+        let reset = resetPoint
         status = L("正在清除 {0} 台设备的模拟定位…", "\(targets.count)")
         Task {
             defer { isApplying = false }
-            let failures = await apply(to: targets, success: { self.journal.clear($0.id) }) { try DeviceBackend.clear(device: $0) }
+            let failures = await apply(to: targets, success: { device in
+                self.journal.clear(device.id)
+                self.owned[device.id] = nil
+            }) { try reset($0) }
+            if owned.isEmpty { starts = FirstWrites() }
             status = resultStatus(action: L("清除定位"), count: targets.count, failures: failures)
         }
     }
@@ -318,15 +374,24 @@ final class SimulatorController: ObservableObject {
         liveConfigurations[deviceID] = configuration
     }
 
-    func start(configurations: [String: RouteConfiguration]) {
-        let targets = selectedDevices
-        guard !isBusy, !targets.isEmpty, targets.allSatisfy({
-            configurations[$0.id].map { RouteLoop.closed($0.route).hasLength } ?? false
+    func start(configurations: [String: RouteConfiguration], held: [String: Coordinate] = [:]) {
+        let targets = runTargets
+        guard !pair.enabled || targets.count == 2 else { status = L("请重新连接丢失的角色设备。"); return }
+        guard !isBusy, !targets.isEmpty, targets.allSatisfy({ device in
+            if pair.hold(device.id) { return held[device.id]?.isValid == true }
+            return configurations[device.id].map { RouteLoop.closed($0.route).hasLength } ?? false
         }) else {
             status = L("每台设备的路线至少需要两个不同的路径点。")
             return
         }
         liveConfigurations = configurations
+        clock = PlaybackClock(rate: clock.rate)
+        starts = FirstWrites(Set(targets.map(\.id)))
+        for device in targets {
+            owned[device.id] = device
+            let alias = pair.prefix(device.id) + (deviceNames[device.id] ?? device.name)
+            journal.begin(device.id, alias: alias, mode: pair.hold(device.id) ? "hold" : "route")
+        }
         isRunning = true
         status = L("正在为 {0} 台设备启动路径模拟…", "\(targets.count)")
         let plan = faultPlan
@@ -340,15 +405,20 @@ final class SimulatorController: ObservableObject {
                     group.addTask {
                         let failure: String?
                         do {
-                            try await self.run(device, seed: seed &+ UInt64(index) &* 0x9E3779B97F4A7C15,
-                                               index: index, count: targets.count, plan: plan)
+                            try await self.waitUntilRunning()
+                            if let point = held[device.id] {
+                                try await self.setRoutePoint(point, on: device)
+                            } else {
+                                try await self.run(device, seed: seed &+ UInt64(index) &* 0x9E3779B97F4A7C15,
+                                                   index: index, count: targets.count, plan: plan)
+                            }
                             failure = nil
                         } catch is CancellationError {
                             failure = nil
                         } catch {
                             failure = "\(device.name)：\(error.localizedDescription)"
                         }
-                        _ = await Self.setKeepAwake(false, device: device)
+                        if held[device.id] == nil { _ = await Self.setKeepAwake(false, device: device) }
                         return failure
                     }
                 }
@@ -358,23 +428,34 @@ final class SimulatorController: ObservableObject {
                 }
                 return failures
             }
-            if Task.isCancelled {
-                status = L("路径模拟已停止。定位停留在当前点。")
-            } else if failures.isEmpty {
-                status = L("路径模拟完成。定位停留在最后一个点。")
-            } else {
+            if !failures.isEmpty {
                 status = resultStatus(action: L("路径模拟"), count: targets.count, failures: failures)
+            } else if Task.isCancelled {
+                status = L("路径模拟已停止。定位停留在当前点。")
+            } else {
+                status = L("路径模拟完成。定位停留在最后一个点。")
             }
             previews.removeAll()
             liveConfigurations.removeAll()
             isRunning = false
             runningTask = nil
+            if restorePending {
+                restorePending = false
+                restoreAll()
+            }
         }
+    }
+
+    private func waitUntilRunning() async throws {
+        while clock.paused {
+            try Task.checkCancellation()
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        try Task.checkCancellation()
     }
 
     private func run(_ device: LocationDevice, seed: UInt64, index: Int, count: Int, plan: FaultPlan) async throws {
         guard let initial = liveConfigurations[device.id] else { return }
-        journal.begin(device.id, alias: deviceNames[device.id] ?? device.name, mode: "route")
         var route = LiveRoute(configuration: initial, seed: seed, index: index, count: count,
                               reproducible: plan.mode != .off)
         var elapsed = 0.0
@@ -385,6 +466,7 @@ final class SimulatorController: ObservableObject {
         var wakeAvailable = supportsWake
         var nextWakeRenewal = ProcessInfo.processInfo.systemUptime + 15
         var lastUpdate = ProcessInfo.processInfo.systemUptime
+        var sample = clock.sample(lastUpdate)
         var previousStatus = ""
         defer { previews.removeValue(forKey: device.id) }
         while !route.finished || pendingFinal {
@@ -413,13 +495,18 @@ final class SimulatorController: ObservableObject {
                 nextWakeRenewal = ProcessInfo.processInfo.systemUptime + (wakeAvailable ? 15 : 4)
             }
             let now = ProcessInfo.processInfo.systemUptime
+            let current = clock.sample(now)
+            if current.paused || current.wall <= sample.wall { lastUpdate = now; continue }
             let previous = elapsed
-            elapsed += max(0, now - lastUpdate)
+            let interval = current.wall - sample.wall
+            let rate = (current.scaled - sample.scaled) / interval
+            elapsed += interval
+            sample = current
             if !pendingFinal {
                 if let latest = liveConfigurations[device.id] { route.update(latest) }
                 if route.finished { break }
                 let delta = plan.step(previous: previous, elapsed: elapsed)
-                if delta > 0 { _ = route.advance(seconds: delta) }
+                if delta > 0 { _ = route.advance(seconds: delta * rate) }
             }
             let sent = try await deliver(route.point, to: device, plan: plan, seed: seed,
                                          previous: previous, elapsed: elapsed, finished: route.finished)
@@ -462,8 +549,11 @@ final class SimulatorController: ObservableObject {
 
     private func setRoutePoint(_ point: Coordinate, on device: LocationDevice) async throws {
         try Task.checkCancellation()
-        try await Task.detached { try DeviceBackend.set(point, device: device) }.value
-        journal.sent(device.id, point: point, now: ProcessInfo.processInfo.systemUptime)
+        let write = writePoint
+        try await Task.detached { try write(point, device) }.value
+        let tick = ProcessInfo.processInfo.systemUptime
+        starts.record(device.id, at: tick)
+        journal.sent(device.id, point: point, now: tick)
     }
 
     func stop() {

@@ -31,6 +31,8 @@ from .faults import FaultPlan, WriteLog, MASK, STEP
 from .fault_panel import FaultPanel
 from .fence_panel import FencePanel
 from .share_panel import SharePanel
+from .playback import PlaybackClock, Starts, RATES
+from .role_panel import RolePanel
 from .core import (PRESET_WIRE, preset_from_wire, Configuration, Coordinate, DynamicPlan, LiveRoute, RouteStepper,
                    closed, generate_track, pace_to_speed, parse_points, route_length, speed_to_pace)
 from .ios import PhoneSession, check_ip, connected_devices_with_status, prepare_wireless
@@ -201,15 +203,17 @@ class RouteSignals(QObject):
 
 
 class RouteRunner(QRunnable):
-    def __init__(self, session, target, config, seed, index, count, plan=None):
+    def __init__(self, session, target, config, seed, index, count, plan=None, clock=None):
         super().__init__()
         self.session, self.target = session, target
         self._configuration = config
         self._lock = threading.Lock()
-        self.plan = plan or FaultPlan()
+        self.hold = config if isinstance(config, Coordinate) else None
+        self.plan = FaultPlan() if self.hold else plan or FaultPlan()
         self.plan.check_backend(target[0])
+        self.clock = clock or PlaybackClock(now=0)
         self.seed = seed
-        self.route = LiveRoute(config, seed, index, count)
+        self.route = None if self.hold else LiveRoute(config, seed, index, count)
         self.stop_event = threading.Event()
         self.signals = RouteSignals()
 
@@ -260,6 +264,12 @@ class RouteRunner(QRunnable):
                 execution_state.restype = ctypes.c_uint32
                 # Continuous and system required. Each worker owns its own request.
                 previous_state = execution_state(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+            while self.clock.sample(sample_clock())[2]:
+                if self.stop_event.wait(.1):
+                    return
+            if self.hold:
+                self._write(self.hold)
+                return
             elapsed = 0.0
             self._deliver(route.point, 0, 0)
             pending_final = False
@@ -268,6 +278,7 @@ class RouteRunner(QRunnable):
                 wake_available = self._request_awake(controls_awake, True)
             supports_wake = wake_available
             last = time.monotonic()
+            active, scaled, _ = self.clock.sample(last)
             next_wake_renewal = last + 15
             previous_status = ""
             while not self.stop_event.is_set() and (not route.finished or pending_final):
@@ -293,15 +304,21 @@ class RouteRunner(QRunnable):
                 if self.stop_event.is_set():
                     break
                 now = time.monotonic()
+                wall, next_scaled, paused = self.clock.sample(now)
+                if paused or wall <= active:
+                    last = now
+                    continue
                 previous = elapsed
-                elapsed += max(0, now - last)
+                elapsed += wall - active
+                rate = (next_scaled - scaled) / (wall - active)
+                active, scaled = wall, next_scaled
                 if not pending_final:
                     self._update_route()
                     if route.finished:
                         break
                     delta = self.plan.step(previous, elapsed)
                     if delta > 0:
-                        route.advance(delta)
+                        route.advance(delta * rate)
                 sent = self._deliver(route.point, previous, elapsed, route.finished)
                 pending_final = route.finished and not sent
                 last = now
@@ -328,13 +345,18 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("AnyWay · Windows")
         available = QApplication.primaryScreen().availableGeometry()
         self.resize(min(1250, available.width()), min(820, available.height()))
-        self.pool = QThreadPool.globalInstance()
+        self.pool = QThreadPool(self)
         self.direct_iphone_addresses = {}
         self.ios_sessions = {}
         self.android_bridge = AndroidBridge()
         self.harmony_bridge = HarmonyBridge()
         self.runners = {}
         self.journal = Journal()
+        self.pair = None
+        self.clock = PlaybackClock()
+        self.starts = Starts()
+        self.owned = set()
+        self.restore_pending = False
         self.fault_plan = FaultPlan()
         self.write_log = WriteLog()
         self.fence_panel = None
@@ -426,6 +448,7 @@ class MainWindow(QMainWindow):
         self.tools_menu.addAction(tr("围栏"), self.show_fences)
         self.tools_menu.addAction(tr("异常注入"), self.show_faults)
         self.tools_menu.addAction(tr("局域网分享"), self.show_share)
+        self.role_action = self.tools_menu.addAction(tr("多设备协同"), self.show_roles)
         tools.setMenu(self.tools_menu)
         toolbar.addWidget(tools)
         self._button(tr("设置"), lambda: self.show_settings(), toolbar)
@@ -630,6 +653,28 @@ class MainWindow(QMainWindow):
         custom.addRow(tr("低速持续秒数"), self.recovery)
         params.addLayout(custom)
 
+        controls = self._box(tr("多设备协同"), side)
+        role_row = QHBoxLayout()
+        self.role_button = self._button(tr("角色") + " A / B", self.show_roles, role_row)
+        role_row.addWidget(QLabel(tr("倍速")))
+        self.factor = QComboBox()
+        self.factor.setAccessibleName(tr("倍速"))
+        for rate in RATES:
+            self.factor.addItem(f"{rate:g}×", rate)
+        self.factor.setCurrentIndex(2)
+        self.factor.currentIndexChanged.connect(lambda: self.clock.change(sample_clock(), rate=self.factor.currentData()))
+        role_row.addWidget(self.factor)
+        controls.addLayout(role_row)
+        self.summary = QLabel()
+        self.summary.setTextFormat(Qt.PlainText)
+        self.summary.setWordWrap(True)
+        self.summary.hide()
+        controls.addWidget(self.summary)
+        control_row = QHBoxLayout()
+        self.pause_button = self._button(tr("暂停"), self.toggle_pause, control_row)
+        self.restore_button = self._button(tr("全部恢复"), self.restore_all, control_row)
+        self.restore_button.setToolTip(tr("停止写入后恢复本窗口操作过的设备。"))
+        controls.addLayout(control_row)
         run = QHBoxLayout()
         self.start_button = self._button(tr("开始模拟"), self.start_route, run)
         self.start_button.setObjectName("primaryButton")
@@ -1286,6 +1331,78 @@ class MainWindow(QMainWindow):
             return self.ios_sessions[identifier]
         return self.android_bridge if kind == "android" else self.harmony_bridge
 
+    def available_targets(self):
+        return {self.device_combo.itemData(i) for i in range(self.device_combo.count())}
+
+    def show_roles(self):
+        if not self.runners and not self._device_busy:
+            dialog = RolePanel(self)
+            dialog.exec()
+            dialog.deleteLater()
+
+    def update_summary(self):
+        lines = []
+        if self.pair:
+            for letter, role in zip("AB", (self.pair.a, self.pair.b)):
+                line = f"{letter} · {self._alias(role.target)} · " + tr("静止点" if role.hold else "移动路线")
+                position = self.journal.positions.get(role.target)
+                if position:
+                    line += f"  {position[1].latitude:.6f}, {position[1].longitude:.6f}"
+                lines.append(line)
+            a = self.journal.positions.get(self.pair.a.target)
+            b = self.journal.positions.get(self.pair.b.target)
+            if a and b:
+                lines.append(tr("A / B 距离 {0} 米", f"{a[1].distance(b[1]):.1f}"))
+        if self.starts.skew is not None:
+            lines.append(tr("首次写入相差 {0} 毫秒", f"{self.starts.skew:.0f}"))
+        if self.runners and self.clock.paused:
+            lines.append(tr("已暂停，保留最后写入的位置。"))
+        self.summary.setText("\n".join(lines))
+        self.summary.setVisible(bool(lines))
+
+    def toggle_pause(self):
+        if not self.runners or self._stopping:
+            return
+        now = sample_clock()
+        self.clock.change(now, paused=not self.clock.paused)
+        self.journal.pause(self.clock.paused, now)
+        self.status.setText(tr("已暂停，保留最后写入的位置。") if self.clock.paused else tr("已继续回放。"))
+        self._update_action_state()
+        self.update_summary()
+
+    def restore_all(self):
+        if self._device_busy:
+            return
+        if self.runners:
+            self.restore_pending = True
+            self.stop_route()
+            return
+        self.restore_pending = False
+        targets = [(target, self._backend(target)) for target in sorted(self.owned)]
+        if not targets:
+            return
+        def clear():
+            done, errors = [], []
+            for target, bridge in targets:
+                try:
+                    bridge.clear(target[1])
+                    done.append(target)
+                except Exception as exc:
+                    errors.append((target, str(exc)))
+            return done, errors
+        def completed(result):
+            done, errors = result
+            for target in done:
+                self.journal.clear(target)
+                self.owned.discard(target)
+            self.starts = Starts()
+            self.draw_observations()
+            self.update_summary()
+            self._update_action_state()
+            self.status.setText(tr("；").join(self._alias(t) + " · " + error for t, error in errors)
+                                if errors else tr("已请求恢复全部定位。"))
+        self._device_task(clear, completed, tr("正在恢复全部定位…"))
+
     def show_share(self):
         try:
             panel = SharePanel(self, self._configuration().to_json().encode("utf-8"))
@@ -1325,6 +1442,10 @@ class MainWindow(QMainWindow):
     def _record_sent(self, target, point, now, wall):
         before = len(self.journal.events) + self.journal.dropped
         self.journal.sent(target, point, now, wall)
+        if target in self.runners:
+            self.starts.record(target, now)
+        self.owned.add(target)
+        self.update_summary()
         if self.fence_panel and before != len(self.journal.events) + self.journal.dropped:
             self.fence_panel.refresh()
         self.draw_observations()
@@ -1337,7 +1458,10 @@ class MainWindow(QMainWindow):
         self.status.setText(tr("已设置定位：{0},{1}", f"{point.latitude:.8f}", f"{point.longitude:.8f}"))
 
     def _point_cleared(self, target):
+        self.owned.discard(target)
         self.journal.clear(target)
+        self.update_summary()
+        self._update_action_state()
         self.draw_observations()
         self.status.setText(tr("已清除模拟定位。"))
 
@@ -1351,6 +1475,7 @@ class MainWindow(QMainWindow):
             def send():
                 backend.set(identifier, point)
                 return sample_clock(), datetime.now(timezone.utc)
+            self.owned.add(target)
             self._device_task(send, lambda result: self._point_sent(target, point, result), tr("正在设置定位…"))
         except ValueError as exc:
             self.status.setText(str(exc))
@@ -1465,6 +1590,9 @@ class MainWindow(QMainWindow):
             return
         try:
             targets = [action.data() for action in self.route_targets.menu().actions() if action.isChecked()]
+            roles = self.pair.resolve(self.available_targets()) if self.pair else {}
+            if roles:
+                targets = list(roles)
             if not targets:
                 self._target()
                 targets = [self.device_combo.currentData()]
@@ -1473,18 +1601,31 @@ class MainWindow(QMainWindow):
             configurations = {}
             for target in targets:
                 draft = current if target == self._route_scope else self._device_drafts.get(target, shared)
+                if roles.get(target, ("", False))[1]:
+                    try:
+                        configurations[target] = Coordinate(float(draft["latitude"]), float(draft["longitude"]))
+                    except ValueError as exc:
+                        raise ValueError(tr("单点坐标无效。")) from exc
+                    continue
                 if draft["textPending"]:
                     raise ValueError(tr("请先在对应路线中点击“应用到地图”，再开始模拟。"))
                 configurations[target] = self._run_configuration(draft)
             self._run_errors = []
             self._stopping = False
-            for target in configurations:
-                self.fault_plan.check_backend(target[0])
+            for target, config in configurations.items():
+                if not isinstance(config, Coordinate):
+                    self.fault_plan.check_backend(target[0])
+            self.clock = PlaybackClock(rate=self.factor.currentData())
+            self.starts = Starts(targets)
+            self.pool.setMaxThreadCount(max(self.pool.maxThreadCount(), len(targets) + 4))
+            self.restore_pending = False
             seed = self.fault_plan.seed if self.fault_plan.mode != "off" else random.getrandbits(64)
             for index, (target, config) in enumerate(configurations.items()):
                 runner = RouteRunner(self._backend(target), target, config,
-                                     (seed + index * STEP) & MASK, index, len(targets), self.fault_plan)
-                self.journal.begin(target, self._alias(target), "route")
+                                     (seed + index * STEP) & MASK, index, len(targets), self.fault_plan, self.clock)
+                prefix = roles[target][0] + " · " if roles else ""
+                self.journal.begin(target, prefix + self._alias(target), "hold" if runner.hold else "route")
+                self.owned.add(target)
                 runner.signals.sent.connect(self._record_sent)
                 runner.signals.trace.connect(self._record_trace)
                 runner.signals.status.connect(self.status.setText)
@@ -1493,6 +1634,7 @@ class MainWindow(QMainWindow):
                 self.runners[target] = runner
             self._update_action_state()
             self.live_timer.start()
+            self.update_summary()
             for runner in self.runners.values():
                 self.pool.start(runner)
         except ValueError as exc:
@@ -1524,16 +1666,25 @@ class MainWindow(QMainWindow):
             self.status.setText(tr("；").join(self._run_errors))
         else:
             self.status.setText(tr("路径模拟已停止。") if self._stopping else tr("路径模拟完成。"))
-        self._finish_pending_device_refresh()
         self._update_action_state()
         self.draw_map(False)
+        self.update_summary()
+        if self.restore_pending:
+            self.restore_all()
+        self._finish_pending_device_refresh()
 
     def _update_action_state(self):
         idle = not self.runners and not self._device_busy
         has_device = self.device_combo.currentData() is not None
         has_place = self.selected_place is not None
         self.device_combo.setEnabled(idle)
-        self.route_targets.setEnabled(idle and has_device)
+        self.route_targets.setEnabled(idle and has_device and not self.pair)
+        self.role_action.setEnabled(idle)
+        self.role_button.setEnabled(idle)
+        self.pause_button.setEnabled(bool(self.runners) and not self._stopping)
+        self.pause_button.setText(tr("继续") if self.runners and self.clock.paused else tr("暂停"))
+        self.pause_button.setAccessibleName(self.pause_button.text())
+        self.restore_button.setEnabled(bool(self.owned) and not self._device_busy and not self.restore_pending)
         self.set_button.setEnabled(idle and has_device)
         self.clear_button.setEnabled(idle and has_device)
         self.start_button.setEnabled(idle and has_device)

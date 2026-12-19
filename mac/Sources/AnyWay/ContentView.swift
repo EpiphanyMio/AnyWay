@@ -59,6 +59,7 @@ struct ContentView: View {
     @State private var hasSavedDraft = false
 
     @State private var shareData: Data?
+    @State private var showingRoles = false
     @State private var showingFaults = false
     @State private var showingFences = false
     private let accent = Color.indigo
@@ -141,7 +142,7 @@ struct ContentView: View {
                 deviceDrafts[routeEditorID] = draft
             }
             if controller.isRunning, let config = try? configuration(from: draft, forRun: true, includePending: false) {
-                for device in controller.selectedDevices where device.id == routeEditorID
+                for device in controller.runTargets where device.id == routeEditorID
                     || (routeEditorID.isEmpty && deviceDrafts[device.id] == nil) {
                     controller.updateRun(deviceID: device.id, configuration: config)
                 }
@@ -150,6 +151,7 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { shareData != nil }, set: { if !$0 { shareData = nil } })) {
             if let shareData { SharePanel(snapshot: shareData) }
         }
+        .sheet(isPresented: $showingRoles) { RolePanel(controller: controller) }
         .sheet(isPresented: $showingFaults) { FaultPanel(controller: controller) }
         .sheet(isPresented: $showingFences) {
             FencePanel(controller: controller, latitude: latitude, longitude: longitude)
@@ -274,6 +276,7 @@ struct ContentView: View {
             Menu {
                 Button(L("围栏")) { showingFences = true }
                 Button(L("异常注入")) { showingFaults = true }
+                Button(L("多设备协同")) { showingRoles = true }.disabled(controller.isBusy)
                 Button(L("局域网分享")) {
                     do { shareData = try ConfigurationCodec.encode(configuration(from: routeDraft)) }
                     catch { controller.status = error.localizedDescription }
@@ -852,6 +855,9 @@ struct ContentView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
+                card(L("多设备协同"), icon: "rectangle.connected.to.line.below") {
+                    PlaybackControls(controller: controller, showRoles: $showingRoles)
+                }
                 HStack(spacing: 9) {
                     Button {
                         startRoute()
@@ -861,7 +867,7 @@ struct ContentView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(accent)
-                    .disabled(!controller.hasSelectedDevices || controller.isBusy)
+                    .disabled(controller.runTargets.isEmpty || controller.isBusy)
 
                     Button {
                         controller.stop()
@@ -905,7 +911,7 @@ struct ContentView: View {
 
     private var runningPreview: [Coordinate] {
         if !routeEditorID.isEmpty { return controller.previews[routeEditorID] ?? [] }
-        for device in controller.selectedDevices where deviceDrafts[device.id] == nil {
+        for device in controller.runTargets where deviceDrafts[device.id] == nil {
             if let preview = controller.previews[device.id] { return preview }
         }
         return []
@@ -1117,16 +1123,22 @@ struct ContentView: View {
             let current = routeDraft
             let shared = sharedDraft ?? current
             var configurations: [String: RouteConfiguration] = [:]
-            for device in controller.selectedDevices {
+            var held: [String: Coordinate] = [:]
+            try controller.pair.validate(available: Set(controller.devices.map(\.id)))
+            for device in controller.runTargets {
                 let draft = routeEditorID.isEmpty ? deviceDrafts[device.id] ?? current
                     : device.id == routeEditorID && current != editorBaseline ? current
                     : deviceDrafts[device.id] ?? shared
+                if controller.pair.hold(device.id) {
+                    held[device.id] = try RouteParser.coordinate(latitude: draft.latitude, longitude: draft.longitude)
+                    continue
+                }
                 guard !draft.textPending else {
                     throw SimctlError.failed(L("请先在对应路线中点击“应用到地图”，再开始模拟。"))
                 }
                 configurations[device.id] = try configuration(from: draft, forRun: true)
             }
-            controller.start(configurations: configurations)
+            controller.start(configurations: configurations, held: held)
         } catch {
             controller.status = error.localizedDescription
         }

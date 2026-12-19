@@ -13,6 +13,11 @@ struct LiveRoute {
     private(set) var previewChanged = true
     private(set) var point: Coordinate
     var finished: Bool { lap >= configuration.passes }
+    var fractionCompleted: Double {
+        if finished { return 1 }
+        let fraction = stepper.distanceTravelled / max(0.001, stepper.totalDistance)
+        return min(1, (Double(lap) + fraction) / Double(configuration.passes))
+    }
     var inLowSpeedSegment: Bool { motion.inLowSpeedSegment }
 
     private var stepper: RouteStepper

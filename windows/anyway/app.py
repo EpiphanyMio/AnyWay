@@ -33,6 +33,7 @@ from .fence_panel import FencePanel
 from .share_panel import SharePanel
 from .playback import PlaybackClock, Starts, RATES
 from .role_panel import RolePanel
+from .monitor import FloatingMonitor, NudgePanel
 from .core import (PRESET_WIRE, preset_from_wire, Configuration, Coordinate, DynamicPlan, LiveRoute, RouteStepper,
                    closed, generate_track, pace_to_speed, parse_points, route_length, speed_to_pace)
 from .ios import PhoneSession, check_ip, connected_devices_with_status, prepare_wireless
@@ -197,6 +198,7 @@ class MapBridge(QObject):
 class RouteSignals(QObject):
     sent = Signal(object, object, float, object)
     trace = Signal(object, object)
+    progress = Signal(object, float)
     status = Signal(str)
     preview = Signal(object, object)
     finished = Signal(object, str)
@@ -321,6 +323,9 @@ class RouteRunner(QRunnable):
                         route.advance(delta * rate)
                 sent = self._deliver(route.point, previous, elapsed, route.finished)
                 pending_final = route.finished and not sent
+                fraction = route.stepper.travelled / max(.001, route.stepper.total)
+                self.signals.progress.emit(self.target, 1.0 if route.finished else
+                                           min(1.0, (route.lap + fraction) / route.config.passes))
                 last = now
         except Exception as exc:
             error = f"{self.target[1][-8:]} · {exc}"
@@ -352,6 +357,9 @@ class MainWindow(QMainWindow):
         self.harmony_bridge = HarmonyBridge()
         self.runners = {}
         self.journal = Journal()
+        self.progress = {}
+        self.monitor = None
+        self.nudge_panel = None
         self.pair = None
         self.clock = PlaybackClock()
         self.starts = Starts()
@@ -449,6 +457,8 @@ class MainWindow(QMainWindow):
         self.tools_menu.addAction(tr("异常注入"), self.show_faults)
         self.tools_menu.addAction(tr("局域网分享"), self.show_share)
         self.role_action = self.tools_menu.addAction(tr("多设备协同"), self.show_roles)
+        self.nudge_action = self.tools_menu.addAction(tr("键盘微调"), self.show_nudge)
+        self.tools_menu.addAction(tr("悬浮窗"), self.show_monitor)
         tools.setMenu(self.tools_menu)
         toolbar.addWidget(tools)
         self._button(tr("设置"), lambda: self.show_settings(), toolbar)
@@ -1334,6 +1344,31 @@ class MainWindow(QMainWindow):
     def available_targets(self):
         return {self.device_combo.itemData(i) for i in range(self.device_combo.count())}
 
+    def show_nudge(self):
+        target = self.device_combo.currentData()
+        if self.runners or self._device_busy or target is None:
+            self.status.setText(tr("请停止回放并选择一台设备。"))
+            return
+        try:
+            point = self._single_coordinate()
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            return
+        if self.nudge_panel is None:
+            self.nudge_panel = NudgePanel(self)
+        self.nudge_panel.prepare(target, point)
+        self.nudge_panel.exec()
+
+    def show_monitor(self):
+        if self.monitor is None:
+            self.monitor = FloatingMonitor(self)
+        self.monitor.show()
+        self.monitor.raise_()
+
+    @Slot(object, float)
+    def update_progress(self, target, value):
+        self.progress[target] = value
+
     def show_roles(self):
         if not self.runners and not self._device_busy:
             dialog = RolePanel(self)
@@ -1394,6 +1429,7 @@ class MainWindow(QMainWindow):
             done, errors = result
             for target in done:
                 self.journal.clear(target)
+                self.progress.pop(target, None)
                 self.owned.discard(target)
             self.starts = Starts()
             self.draw_observations()
@@ -1451,6 +1487,7 @@ class MainWindow(QMainWindow):
         self.draw_observations()
 
     def _point_sent(self, target, point, timestamp):
+        self.progress.pop(target, None)
         session = self.journal.sessions.get(target)
         if session is None or session.mode != "manual":
             self.journal.begin(target, self._alias(target), "manual")
@@ -1458,6 +1495,7 @@ class MainWindow(QMainWindow):
         self.status.setText(tr("已设置定位：{0},{1}", f"{point.latitude:.8f}", f"{point.longitude:.8f}"))
 
     def _point_cleared(self, target):
+        self.progress.pop(target, None)
         self.owned.discard(target)
         self.journal.clear(target)
         self.update_summary()
@@ -1465,18 +1503,22 @@ class MainWindow(QMainWindow):
         self.draw_observations()
         self.status.setText(tr("已清除模拟定位。"))
 
+    def send_coordinate(self, target, point, done, failure=None):
+        backend = self._backend(target)
+        def send():
+            backend.set(target[1], point)
+            return sample_clock(), datetime.now(timezone.utc)
+        self.owned.add(target)
+        self._device_task(send, done, tr("正在设置定位…"), failure)
+
     def set_point(self):
         if self.runners or self._device_busy:
             return
         try:
-            backend, identifier = self._target()
+            self._target()
             point = self._single_coordinate()
             target = self.device_combo.currentData()
-            def send():
-                backend.set(identifier, point)
-                return sample_clock(), datetime.now(timezone.utc)
-            self.owned.add(target)
-            self._device_task(send, lambda result: self._point_sent(target, point, result), tr("正在设置定位…"))
+            self.send_coordinate(target, point, lambda result: self._point_sent(target, point, result))
         except ValueError as exc:
             self.status.setText(str(exc))
 
@@ -1627,6 +1669,11 @@ class MainWindow(QMainWindow):
                 self.journal.begin(target, prefix + self._alias(target), "hold" if runner.hold else "route")
                 self.owned.add(target)
                 runner.signals.sent.connect(self._record_sent)
+                if runner.hold:
+                    self.progress.pop(target, None)
+                else:
+                    self.progress[target] = 0
+                runner.signals.progress.connect(self.update_progress)
                 runner.signals.trace.connect(self._record_trace)
                 runner.signals.status.connect(self.status.setText)
                 runner.signals.preview.connect(self._route_preview)
@@ -1680,6 +1727,7 @@ class MainWindow(QMainWindow):
         self.device_combo.setEnabled(idle)
         self.route_targets.setEnabled(idle and has_device and not self.pair)
         self.role_action.setEnabled(idle)
+        self.nudge_action.setEnabled(idle and has_device)
         self.role_button.setEnabled(idle)
         self.pause_button.setEnabled(bool(self.runners) and not self._stopping)
         self.pause_button.setText(tr("继续") if self.runners and self.clock.paused else tr("暂停"))

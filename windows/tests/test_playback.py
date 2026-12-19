@@ -11,7 +11,8 @@ from anyway.playback import Pair, PlaybackClock, Role, Starts
 
 if importlib.util.find_spec("PySide6"):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QThreadPool
+    from PySide6.QtCore import QThreadPool, Qt
+    from anyway.monitor import NudgePanel, vector
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QWidget
     from anyway import app
@@ -119,6 +120,64 @@ class PlaybackTests(unittest.TestCase):
         self.assertFalse(w.journal.positions)
         self.assertEqual(self.bridges[self.b].clear.call_count, 1)
         self.assertEqual(self.bridges[self.a].clear.call_count, 2)
+
+    def test_nudge_throttle_focus_and_disconnect(self):
+        w = self.window
+        self.assertIsNone(vector([Qt.Key_W, Qt.Key_Down], 1, False))
+        x, y = vector([Qt.Key_W, Qt.Key_D, Qt.Key_Up], 2, True)
+        self.assertAlmostEqual(x ** 2 + y ** 2, 100)
+        pad = NudgePanel(w)
+        pad.prepare(self.a, Coordinate(0, 0))
+        pad.show()
+        pad.activateWindow()
+        QTest.qWait(50)
+        self.assertFalse(pad.enabled.isChecked())
+        pad.enabled.setChecked(True)
+        pad.pad.setFocus()
+        self.wait_for(pad.pad.hasFocus)
+        QTest.keyPress(pad.pad, Qt.Key_Right, Qt.ShiftModifier)
+        self.wait_for(lambda: not w._device_busy)
+        self.assertAlmostEqual(Coordinate(0, 0).distance(pad.point), 5, places=3)
+        self.assertEqual(self.bridges[self.a].set.call_count, 1)
+        pad.step.setFocus()
+        self.wait_for(lambda: not pad.pad.held)
+        QTest.qWait(260)
+        self.assertEqual(self.bridges[self.a].set.call_count, 1)
+        pad.pad.setFocus()
+        self.wait_for(pad.pad.hasFocus)
+        QTest.keyClick(pad.pad, Qt.Key_W)
+        self.wait_for(lambda: not w._device_busy)
+        self.assertFalse(pad.pad.held)
+        self.assertEqual(self.bridges[self.a].set.call_count, 2)
+        self.bridges[self.a].set.side_effect = RuntimeError("offline")
+        QTest.qWait(230)
+        QTest.keyClick(pad.pad, Qt.Key_A)
+        self.wait_for(lambda: not w._device_busy)
+        self.assertFalse(pad.enabled.isChecked())
+        self.assertIn("offline", pad.error.text())
+        pad.close()
+
+    def test_resizable_monitor_reuses_workers(self):
+        w = self.window
+        w.start_route()
+        self.wait_for(lambda: w.starts.skew is not None)
+        original = w.runners[self.a]
+        w.show_monitor()
+        w.monitor.resize(495, 345)
+        self.qt.processEvents()
+        self.assertTrue(w.monitor.windowFlags() & Qt.WindowStaysOnTopHint)
+        self.assertIn("B ·", w.monitor.detail.text())
+        self.assertGreaterEqual(w.monitor.width(), 490)
+        w.monitor.pause.click()
+        self.assertTrue(w.clock.paused)
+        w.monitor.close()
+        self.assertIs(w.runners[self.a], original)
+        self.assertFalse(w.monitor.timer.isActive())
+        w.show_monitor()
+        self.assertIs(w.runners[self.a], original)
+        w.monitor.restore.click()
+        self.wait_for(lambda: not w.runners and not w.owned)
+        w.monitor.close()
 
     def test_failed_role_does_not_stop_peer(self):
         w = self.window

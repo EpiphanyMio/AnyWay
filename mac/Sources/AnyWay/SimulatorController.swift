@@ -144,6 +144,7 @@ final class SimulatorController: ObservableObject {
     @Published private(set) var starts = FirstWrites()
     @Published private(set) var owned = [String: LocationDevice]()
     @Published private(set) var restorePending = false
+    @Published private(set) var progress = [String: Double]()
     @Published var journal = LabJournal()
     @Published var faultPlan = FaultPlan.off
     @Published private(set) var writeLog = WriteLog()
@@ -319,7 +320,7 @@ final class SimulatorController: ObservableObject {
         }
     }
 
-    func setPoint(_ coordinate: Coordinate) {
+    func setPoint(_ coordinate: Coordinate, completion: ((Bool) -> Void)? = nil) {
         guard !isBusy, hasSelectedDevices else { return }
         let targets = selectedDevices
         isApplying = true
@@ -332,9 +333,11 @@ final class SimulatorController: ObservableObject {
                 if self.journal.sessions[device.id]?.mode != "manual" {
                     self.journal.begin(device.id, alias: self.deviceNames[device.id] ?? device.name, mode: "manual")
                 }
+                self.progress[device.id] = nil
                 self.journal.sent(device.id, point: coordinate, now: ProcessInfo.processInfo.systemUptime)
             }) { try write(coordinate, $0) }
             status = resultStatus(action: L("设置定位"), count: targets.count, failures: failures)
+            completion?(failures.isEmpty)
         }
     }
 
@@ -362,6 +365,7 @@ final class SimulatorController: ObservableObject {
             let failures = await apply(to: targets, success: { device in
                 self.journal.clear(device.id)
                 self.owned[device.id] = nil
+                self.progress[device.id] = nil
             }) { try reset($0) }
             if owned.isEmpty { starts = FirstWrites() }
             status = resultStatus(action: L("清除定位"), count: targets.count, failures: failures)
@@ -389,6 +393,7 @@ final class SimulatorController: ObservableObject {
         starts = FirstWrites(Set(targets.map(\.id)))
         for device in targets {
             owned[device.id] = device
+            progress[device.id] = pair.hold(device.id) ? nil : 0
             let alias = pair.prefix(device.id) + (deviceNames[device.id] ?? device.name)
             journal.begin(device.id, alias: alias, mode: pair.hold(device.id) ? "hold" : "route")
         }
@@ -511,6 +516,7 @@ final class SimulatorController: ObservableObject {
             let sent = try await deliver(route.point, to: device, plan: plan, seed: seed,
                                          previous: previous, elapsed: elapsed, finished: route.finished)
             pendingFinal = route.finished && !sent
+            self.progress[device.id] = route.fractionCompleted
             lastUpdate = now
         }
     }

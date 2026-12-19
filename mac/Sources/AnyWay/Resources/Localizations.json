@@ -691,5 +691,22 @@
   "运行中": "Running",
   "请重新连接丢失的角色设备。": "Reconnect the missing role device.",
   "正在恢复全部定位…": "Restoring all locations…",
-  "开始时间差以成功写入为准。": "Start spread is measured at the first successful writes."
+  "开始时间差以成功写入为准。": "Start spread is measured at the first successful writes.",
+  "键盘微调": "Keyboard nudge",
+  "悬浮窗": "Floating monitor",
+  "启用微调": "Enable nudging",
+  "步长（米）": "Step (m)",
+  "点击此处聚焦，然后按 WASD 或方向键。按住 Shift 加速 5 倍。": "Focus here, then use WASD or the arrow keys. Hold Shift for 5× steps.",
+  "微调从单点坐标开始，仅控制一台设备。离开控制区后停止连续发送。": "Nudging starts at the point coordinates and controls one device. Moving focus away stops repeated writes.",
+  "请停止回放并选择一台设备。": "Stop playback and select exactly one device.",
+  "已启用 · WASD / ↑ ↓ ← →": "Enabled · WASD / ↑ ↓ ← →",
+  "控制区": "Control area",
+  "关闭悬浮窗不会停止模拟。": "Closing this window keeps the simulation running.",
+  "尚无成功写入的位置": "No confirmed positions yet",
+  "模拟进度": "Playback progress",
+  "微调已停用": "Nudging disabled",
+  "位置写入失败，已停用微调。": "Write failed. Nudging disabled.",
+  "当前未回放": "Playback idle",
+  "恢复定位": "Restore location",
+  "尚未设置单点坐标。": "Set point coordinates first."
 }

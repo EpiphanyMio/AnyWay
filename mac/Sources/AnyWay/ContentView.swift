@@ -59,6 +59,8 @@ struct ContentView: View {
     @State private var hasSavedDraft = false
 
     @State private var shareData: Data?
+    @StateObject private var monitor = MonitorHost()
+    @State private var showingNudge = false
     @State private var showingRoles = false
     @State private var showingFaults = false
     @State private var showingFences = false
@@ -151,6 +153,10 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { shareData != nil }, set: { if !$0 { shareData = nil } })) {
             if let shareData { SharePanel(snapshot: shareData) }
         }
+        .sheet(isPresented: $showingNudge) {
+            NudgePanel(controller: controller, latitude: $latitude, longitude: $longitude)
+        }
+        .onDisappear { monitor.close() }
         .sheet(isPresented: $showingRoles) { RolePanel(controller: controller) }
         .sheet(isPresented: $showingFaults) { FaultPanel(controller: controller) }
         .sheet(isPresented: $showingFences) {
@@ -277,6 +283,8 @@ struct ContentView: View {
                 Button(L("围栏")) { showingFences = true }
                 Button(L("异常注入")) { showingFaults = true }
                 Button(L("多设备协同")) { showingRoles = true }.disabled(controller.isBusy)
+                Button(L("键盘微调")) { showingNudge = true }.disabled(controller.isBusy)
+                Button(L("悬浮窗")) { monitor.show(controller) }
                 Button(L("局域网分享")) {
                     do { shareData = try ConfigurationCodec.encode(configuration(from: routeDraft)) }
                     catch { controller.status = error.localizedDescription }

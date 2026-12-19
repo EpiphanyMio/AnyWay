@@ -1,0 +1,2 @@
+// Generated from the root VERSION by scripts/build.sh.
+#include? ".build/Version.xcconfig"

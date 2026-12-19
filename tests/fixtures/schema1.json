@@ -1,0 +1,113 @@
+[
+  {
+    "schemaVersion": 1,
+    "name": "Harbor · 海港",
+    "point": {
+      "latitude": 22.2862,
+      "longitude": 114.1495
+    },
+    "route": [
+      {
+        "latitude": 22.2862,
+        "longitude": 114.1495
+      },
+      {
+        "latitude": 22.2856,
+        "longitude": 114.1512
+      }
+    ],
+    "speedMetersPerSecond": 4.25,
+    "jitterPercent": 7.5,
+    "passes": 3
+  },
+  {
+    "schemaVersion": 1,
+    "name": "Harbor · 海港",
+    "point": {
+      "latitude": 22.2862,
+      "longitude": 114.1495
+    },
+    "route": [
+      {
+        "latitude": 22.2862,
+        "longitude": 114.1495
+      },
+      {
+        "latitude": 22.2856,
+        "longitude": 114.1512
+      }
+    ],
+    "speedMetersPerSecond": 4.25,
+    "jitterPercent": 7.5,
+    "passes": 3,
+    "dynamicSpeed": true,
+    "dynamicSpeedPlan": {
+      "mode": "automatic",
+      "preset": "campus",
+      "intervalKilometers": 1.2,
+      "lowPaceSeconds": 605,
+      "recoverySeconds": 24
+    },
+    "pathVariationMeters": 1.5
+  },
+  {
+    "schemaVersion": 1,
+    "name": "Harbor · 海港",
+    "point": {
+      "latitude": 22.2862,
+      "longitude": 114.1495
+    },
+    "route": [
+      {
+        "latitude": 22.2862,
+        "longitude": 114.1495
+      },
+      {
+        "latitude": 22.2856,
+        "longitude": 114.1512
+      }
+    ],
+    "speedMetersPerSecond": 4.25,
+    "jitterPercent": 7.5,
+    "passes": 3,
+    "dynamicSpeed": true,
+    "dynamicSpeedPlan": {
+      "mode": "automatic",
+      "preset": "easy",
+      "intervalKilometers": 1.2,
+      "lowPaceSeconds": 605,
+      "recoverySeconds": 24
+    },
+    "pathVariationMeters": 1.5
+  },
+  {
+    "schemaVersion": 1,
+    "name": "Harbor · 海港",
+    "point": {
+      "latitude": 22.2862,
+      "longitude": 114.1495
+    },
+    "route": [
+      {
+        "latitude": 22.2862,
+        "longitude": 114.1495
+      },
+      {
+        "latitude": 22.2856,
+        "longitude": 114.1512
+      }
+    ],
+    "speedMetersPerSecond": 4.25,
+    "jitterPercent": 7.5,
+    "passes": 3,
+    "dynamicSpeed": true,
+    "dynamicSpeedPlan": {
+      "mode": "custom",
+      "preset": "endurance",
+      "intervalKilometers": 1.2,
+      "lowPaceSeconds": 605,
+      "recoverySeconds": 24
+    },
+    "pathVariationMeters": 1.5
+  }
+]

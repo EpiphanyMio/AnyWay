@@ -1,0 +1,63 @@
+name: AnyWay cross-platform CI
+on:
+  push:
+    branches: [main, anyway/monorepo]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/check_versions.py
+  mac:
+    needs: version
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26.2
+        run: sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
+      - name: Test Mac application
+        working-directory: mac
+        run: swift test
+      - name: Install and test iPhone bridge
+        working-directory: mac
+        run: |
+          bash scripts/install-iphone-support.sh
+          .build/iphone-venv/bin/python -m unittest discover -s Tests -p test_iphone_wireless.py
+      - name: Build Mac application
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ios-only]')
+        working-directory: mac
+        run: bash scripts/build-app.sh
+      - name: Build iPhone application
+        run: bash ios/scripts/build.sh device
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install Windows test dependencies
+        working-directory: windows
+        shell: pwsh
+        run: python -m pip install -r requirements.txt
+      - name: Test Windows application
+        working-directory: windows
+        shell: pwsh
+        run: python -m unittest discover -s tests -v
+      - name: Build Windows application
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ios-only]')
+        working-directory: windows
+        shell: pwsh
+        run: ./scripts/build.ps1
+      - name: Smoke test Windows executable
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ios-only]')
+        shell: pwsh
+        run: |
+          python windows/scripts/verify_bundle.py windows/dist/AnyWay
+          & ./windows/dist/AnyWay/AnyWayBridge.exe --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

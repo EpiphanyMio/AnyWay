@@ -85,6 +85,9 @@ async def run(udid, address=None):
                     elif request.get("action") == "allow-sleep":
                         await asyncio.wait_for(power.close(), timeout=3)
                         reply(ok=True)
+                    elif request.get("action") == "finish":
+                        reply(ok=True)
+                        return
                     elif request.get("action") == "clear":
                         await location.clear()
                         reply(ok=True)

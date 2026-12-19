@@ -167,6 +167,16 @@ class PhoneSession:
             finally:
                 self._disconnect()
 
+    def detach(self):
+        """Close this helper without requesting a location reset."""
+        with self._lock:
+            if self._process is not None:
+                try:
+                    self._send({"action": "finish"}, timeout=6)
+                    self._process.wait(timeout=5)
+                finally:
+                    self._disconnect()
+
     def close(self):
         with self._lock:
             if self._process is not None and self._process.poll() is None:

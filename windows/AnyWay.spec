@@ -47,4 +47,12 @@ bridge = EXE(
     icon="../assets/app-icon.ico",
     contents_directory="runtime",
 )
-COLLECT(gui, bridge, analysis.binaries, analysis.datas, name="AnyWay")
+cli = EXE(
+    archive, analysis.scripts, [],
+    exclude_binaries=True,
+    name="anyway-cli",
+    console=True,
+    icon="../assets/app-icon.ico",
+    contents_directory="runtime",
+)
+COLLECT(gui, bridge, cli, analysis.binaries, analysis.datas, name="AnyWay")

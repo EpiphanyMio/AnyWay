@@ -131,6 +131,8 @@ jobs:
         shell: pwsh
         run: |
           python windows/scripts/verify_bundle.py windows/dist/AnyWay
+          & ./windows/dist/AnyWay/anyway-cli.exe devices --dry-run --json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./windows/dist/AnyWay/AnyWayBridge.exe --self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows installer

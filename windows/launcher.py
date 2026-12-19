@@ -2,9 +2,13 @@
 import asyncio
 import json
 import sys
+from pathlib import Path
 
 
 if __name__ == "__main__":
+    if Path(sys.executable).stem.casefold() == "anyway-cli":
+        from anyway.cli import main
+        raise SystemExit(main())
     if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
         import anyway.app
         import anyway.android

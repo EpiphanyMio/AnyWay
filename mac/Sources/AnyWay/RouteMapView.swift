@@ -3,11 +3,14 @@ import MapKit
 import SwiftUI
 
 final class RoutePointAnnotation: MKPointAnnotation { var index = 0 }
+final class SentAnnotation: MKPointAnnotation {}
 final class SearchPointAnnotation: MKPointAnnotation {}
 final class SinglePointAnnotation: MKPointAnnotation {}
 
 struct RouteMapView: NSViewRepresentable {
     let points: [Coordinate]
+    var fences: [TestFence] = []
+    var positions: [String: SentPosition] = [:]
     let previewRoute: [Coordinate]
     let variationMeters: Double
     let previewSeed: UInt64
@@ -43,6 +46,29 @@ struct RouteMapView: NSViewRepresentable {
     func updateNSView(_ map: MKMapView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
+        if coordinator.circles != fences {
+            coordinator.circles = fences
+            map.removeOverlays(map.overlays.filter { $0 is MKCircle })
+            for fence in fences {
+                let circle = MKCircle(center: CLLocationCoordinate2D(latitude: fence.center.latitude,
+                    longitude: fence.center.longitude), radius: fence.radius)
+                circle.title = fence.id
+                map.addOverlay(circle)
+            }
+        }
+        for key in Array(coordinator.devices.keys) where positions[key] == nil {
+            if let annotation = coordinator.devices.removeValue(forKey: key) { map.removeAnnotation(annotation) }
+        }
+        for (key, position) in positions {
+            let marker = coordinator.devices[key] ?? SentAnnotation()
+            marker.coordinate = CLLocationCoordinate2D(latitude: position.point.latitude, longitude: position.point.longitude)
+            marker.title = position.alias
+            marker.subtitle = position.point.simctlArgument
+            if coordinator.devices[key] == nil {
+                coordinator.devices[key] = marker
+                map.addAnnotation(marker)
+            }
+        }
         if coordinator.renderedPoints != points {
             coordinator.cancelDrag()
             coordinator.renderedPoints = points
@@ -93,7 +119,7 @@ struct RouteMapView: NSViewRepresentable {
             coordinator.renderedPreviewRoute = routeToPreview
             coordinator.renderedVariation = variationMeters
             coordinator.renderedSeed = previewSeed
-            map.removeOverlays(map.overlays)
+            map.removeOverlays(map.overlays.filter { $0 is MKPolyline })
             let samples = previewRoute.isEmpty
                 ? RoutePreview.sample(points: routeToPreview, variationMeters: variationMeters, seed: previewSeed)
                 : previewRoute
@@ -111,13 +137,13 @@ struct RouteMapView: NSViewRepresentable {
                 map.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: points[0].latitude,
                                                                                longitude: points[0].longitude),
                                                  span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)),
-                              animated: true)
+                              animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             } else {
                 let coordinates = points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
                 let line = MKPolyline(coordinates: coordinates, count: coordinates.count)
                 map.setVisibleMapRect(line.boundingMapRect,
                                       edgePadding: NSEdgeInsets(top: 70, left: 70, bottom: 70, right: 70),
-                                      animated: true)
+                                      animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             }
         }
         if coordinator.lastFocusRevision != focusRevision {
@@ -127,7 +153,7 @@ struct RouteMapView: NSViewRepresentable {
                     center: CLLocationCoordinate2D(latitude: searchCoordinate.latitude,
                                                    longitude: searchCoordinate.longitude),
                     span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
-                ), animated: true)
+                ), animated: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             }
         }
     }
@@ -135,6 +161,8 @@ struct RouteMapView: NSViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate {
         var parent: RouteMapView
         weak var mapView: MKMapView?
+        var circles = [TestFence]()
+        var devices = [String: SentAnnotation]()
         var renderedPoints: [Coordinate] = []
         var renderedEditable: Bool?
         var renderedPreviewRoute: [Coordinate] = []
@@ -277,7 +305,7 @@ struct RouteMapView: NSViewRepresentable {
                 || coordinates.last?.longitude != coordinates.first?.longitude {
                 coordinates.append(coordinates[0])
             }
-            map.removeOverlays(map.overlays)
+            map.removeOverlays(map.overlays.filter { $0 is MKPolyline })
             map.addOverlay(MKPolyline(coordinates: coordinates, count: coordinates.count))
         }
 
@@ -285,7 +313,7 @@ struct RouteMapView: NSViewRepresentable {
             let route = parent.previewRoute.isEmpty ? RouteLoop.closed(parent.points) : parent.previewRoute
             let samples = RoutePreview.sample(points: route, variationMeters: parent.variationMeters,
                                               seed: parent.previewSeed)
-            map.removeOverlays(map.overlays)
+            map.removeOverlays(map.overlays.filter { $0 is MKPolyline })
             if samples.count >= 2 {
                 let coordinates = samples.map {
                     CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
@@ -323,6 +351,13 @@ struct RouteMapView: NSViewRepresentable {
         deinit { stopTrackingClicks() }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let circle = overlay as? MKCircle {
+                let renderer = MKCircleRenderer(circle: circle)
+                renderer.strokeColor = .systemOrange
+                renderer.fillColor = NSColor.systemOrange.withAlphaComponent(0.12)
+                renderer.lineWidth = 2
+                return renderer
+            }
             guard let line = overlay as? MKPolyline else { return MKOverlayRenderer(overlay: overlay) }
             let renderer = MKPolylineRenderer(polyline: line)
             renderer.strokeColor = .systemIndigo
@@ -341,6 +376,15 @@ struct RouteMapView: NSViewRepresentable {
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            if let target = annotation as? SentAnnotation {
+                let view = MKMarkerAnnotationView(annotation: target, reuseIdentifier: "SentPosition")
+                view.markerTintColor = .systemRed
+                view.glyphImage = NSImage(systemSymbolName: "location.fill", accessibilityDescription: target.title)
+                view.displayPriority = .required
+                view.titleVisibility = .visible
+                view.canShowCallout = true
+                return view
+            }
             guard annotation is RoutePointAnnotation || annotation is SearchPointAnnotation
                     || annotation is SinglePointAnnotation else { return nil }
             let isSearch = annotation is SearchPointAnnotation

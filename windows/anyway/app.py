@@ -11,6 +11,8 @@ from pathlib import Path
 import random
 import sys
 import threading
+from time import monotonic as sample_clock
+from datetime import datetime, timezone
 import time
 
 from PySide6.QtCore import QEvent, QLocale, QTranslator, QLibraryInfo, QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
@@ -24,6 +26,8 @@ from PySide6.QtWebEngineCore import QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
 from . import gpx
+from .geofence import Journal
+from .fence_panel import FencePanel
 from .core import (PRESET_WIRE, preset_from_wire, Configuration, Coordinate, DynamicPlan, LiveRoute, RouteStepper,
                    closed, generate_track, pace_to_speed, parse_points, route_length, speed_to_pace)
 from .ios import PhoneSession, check_ip, connected_devices_with_status, prepare_wireless
@@ -186,6 +190,7 @@ class MapBridge(QObject):
 
 
 class RouteSignals(QObject):
+    sent = Signal(object, object, float, object)
     status = Signal(str)
     preview = Signal(object, object)
     finished = Signal(object, str)
@@ -204,6 +209,10 @@ class RouteRunner(QRunnable):
     def update(self, config):
         with self._lock:
             self._configuration = config
+
+    def _write(self, point):
+        self.session.set(self.target[1], point)
+        self.signals.sent.emit(self.target, point, sample_clock(), datetime.now(timezone.utc))
 
     def _update_route(self):
         with self._lock:
@@ -227,7 +236,7 @@ class RouteRunner(QRunnable):
                 execution_state.restype = ctypes.c_uint32
                 # Continuous and system required. Each worker owns its own request.
                 previous_state = execution_state(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
-            self.session.set(self.target[1], route.point)
+            self._write(route.point)
             if controls_awake and not self.stop_event.is_set():
                 wake_attempted = True
                 wake_available = self._request_awake(controls_awake, True)
@@ -258,7 +267,7 @@ class RouteRunner(QRunnable):
                 self._update_route()
                 if route.finished:
                     break
-                self.session.set(self.target[1], route.advance(now - last))
+                self._write(route.advance(now - last))
                 last = now
         except Exception as exc:
             error = f"{self.target[1][-8:]} · {exc}"
@@ -289,6 +298,8 @@ class MainWindow(QMainWindow):
         self.android_bridge = AndroidBridge()
         self.harmony_bridge = HarmonyBridge()
         self.runners = {}
+        self.journal = Journal()
+        self.fence_panel = None
         self._run_errors = []
         self._stopping = False
         self._previews = {}
@@ -370,6 +381,13 @@ class MainWindow(QMainWindow):
         subtitle.setObjectName("appSubtitle")
         toolbar.addWidget(subtitle)
         toolbar.addStretch()
+        tools = QToolButton()
+        tools.setText(tr("测试工具"))
+        tools.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.tools_menu = QMenu(tools)
+        self.tools_menu.addAction(tr("围栏"), self.show_fences)
+        tools.setMenu(self.tools_menu)
+        toolbar.addWidget(tools)
         self._button(tr("设置"), lambda: self.show_settings(), toolbar)
         self.import_button = self._button(tr("导入 JSON / GPX"), self.import_config, toolbar)
         self.save_button = self._button(tr("保存配置 JSON"), self.save_config, toolbar)
@@ -733,6 +751,7 @@ class MainWindow(QMainWindow):
         if ok:
             self._apply_style()
             self.draw_map(True)
+            self.draw_observations()
         else:
             self.status.setText(tr("加载地图失败，请检查网络和 OpenStreetMap 访问情况。"))
 
@@ -1227,15 +1246,51 @@ class MainWindow(QMainWindow):
             return self.ios_sessions[identifier]
         return self.android_bridge if kind == "android" else self.harmony_bridge
 
+    def show_fences(self):
+        if self.fence_panel is None:
+            self.fence_panel = FencePanel(self)
+        self.fence_panel.refresh()
+        self.fence_panel.show()
+        self.fence_panel.raise_()
+
+    def draw_observations(self):
+        self._js("showObservations", [asdict(fence) for fence in self.journal.fences.values()],
+                 [{"alias": alias, **asdict(point)} for alias, point in self.journal.positions.values()])
+
+    def _alias(self, target):
+        return self.device_aliases.get(":".join(target)) or f"{target[0]} · {target[1][-8:]}"
+
+    @Slot(object, object, float, object)
+    def _record_sent(self, target, point, now, wall):
+        before = len(self.journal.events) + self.journal.dropped
+        self.journal.sent(target, point, now, wall)
+        if self.fence_panel and before != len(self.journal.events) + self.journal.dropped:
+            self.fence_panel.refresh()
+        self.draw_observations()
+
+    def _point_sent(self, target, point, timestamp):
+        session = self.journal.sessions.get(target)
+        if session is None or session.mode != "manual":
+            self.journal.begin(target, self._alias(target), "manual")
+        self._record_sent(target, point, *timestamp)
+        self.status.setText(tr("已设置定位：{0},{1}", f"{point.latitude:.8f}", f"{point.longitude:.8f}"))
+
+    def _point_cleared(self, target):
+        self.journal.clear(target)
+        self.draw_observations()
+        self.status.setText(tr("已清除模拟定位。"))
+
     def set_point(self):
         if self.runners or self._device_busy:
             return
         try:
             backend, identifier = self._target()
             point = self._single_coordinate()
-            self._device_task(lambda: backend.set(identifier, point),
-                              lambda _: self.status.setText(tr("已设置定位：{0},{1}", f'{point.latitude:.8f}', f'{point.longitude:.8f}')),
-                              tr("正在设置定位…"))
+            target = self.device_combo.currentData()
+            def send():
+                backend.set(identifier, point)
+                return sample_clock(), datetime.now(timezone.utc)
+            self._device_task(send, lambda result: self._point_sent(target, point, result), tr("正在设置定位…"))
         except ValueError as exc:
             self.status.setText(str(exc))
 
@@ -1244,8 +1299,9 @@ class MainWindow(QMainWindow):
             return
         try:
             backend, identifier = self._target()
+            target = self.device_combo.currentData()
             self._device_task(lambda: backend.clear(identifier),
-                              lambda _: self.status.setText(tr("已清除模拟定位。")), tr("正在清除定位…"))
+                              lambda _: self._point_cleared(target), tr("正在清除定位…"))
         except ValueError as exc:
             self.status.setText(str(exc))
 
@@ -1365,6 +1421,8 @@ class MainWindow(QMainWindow):
             for index, (target, config) in enumerate(configurations.items()):
                 runner = RouteRunner(self._backend(target), target, config,
                                      seed + index * 0x9E3779B97F4A7C15, index, len(targets))
+                self.journal.begin(target, self._alias(target), "route")
+                runner.signals.sent.connect(self._record_sent)
                 runner.signals.status.connect(self.status.setText)
                 runner.signals.preview.connect(self._route_preview)
                 runner.signals.finished.connect(self._route_finished)
@@ -1399,7 +1457,7 @@ class MainWindow(QMainWindow):
         self.live_timer.stop()
         self._previews.clear()
         if self._run_errors:
-            self.status.setText("；".join(self._run_errors))
+            self.status.setText(tr("；").join(self._run_errors))
         else:
             self.status.setText(tr("路径模拟已停止。") if self._stopping else tr("路径模拟完成。"))
         self._finish_pending_device_refresh()

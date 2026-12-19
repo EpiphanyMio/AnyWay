@@ -58,6 +58,7 @@ struct ContentView: View {
     @State private var hasLoadedDraft = false
     @State private var hasSavedDraft = false
 
+    @State private var showingFences = false
     private let accent = Color.indigo
 
     var body: some View {
@@ -143,6 +144,9 @@ struct ContentView: View {
                     controller.updateRun(deviceID: device.id, configuration: config)
                 }
             }
+        }
+        .sheet(isPresented: $showingFences) {
+            FencePanel(controller: controller, latitude: latitude, longitude: longitude)
         }
         .sheet(isPresented: $showingSettings) { settingsSheet }
         .sheet(isPresented: $showingReleaseNotes, onDismiss: {
@@ -261,6 +265,9 @@ struct ContentView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            Menu {
+                Button(L("围栏")) { showingFences = true }
+            } label: { Label(L("测试工具"), systemImage: "slider.horizontal.3") }.fixedSize()
             Button { showingSettings = true } label: {
                 Label(L("设置"), systemImage: "gearshape")
             }
@@ -424,6 +431,8 @@ struct ContentView: View {
             }
             searchPanel
             RouteMapView(points: points,
+                         fences: controller.journal.fences,
+                         positions: controller.journal.positions,
                          previewRoute: runningPreview,
                          variationMeters: min(20, max(0, Double(pathVariation) ?? 2)),
                          previewSeed: 42,

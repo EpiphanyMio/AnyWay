@@ -139,6 +139,7 @@ enum DeviceBackend {
 
 @MainActor
 final class SimulatorController: ObservableObject {
+    @Published var journal = LabJournal()
     @Published var devices: [LocationDevice] = []
     @Published private(set) var selectedDeviceIDs: Set<String> = []
     @Published var status = L("请连接设备，然后刷新。")
@@ -287,7 +288,12 @@ final class SimulatorController: ObservableObject {
         status = L("正在向 {0} 台设备设置定位…", "\(targets.count)")
         Task {
             defer { isApplying = false }
-            let failures = await apply(to: targets) { try DeviceBackend.set(coordinate, device: $0) }
+            let failures = await apply(to: targets, success: { device in
+                if self.journal.sessions[device.id]?.mode != "manual" {
+                    self.journal.begin(device.id, alias: self.deviceNames[device.id] ?? device.name, mode: "manual")
+                }
+                self.journal.sent(device.id, point: coordinate, now: ProcessInfo.processInfo.systemUptime)
+            }) { try DeviceBackend.set(coordinate, device: $0) }
             status = resultStatus(action: L("设置定位"), count: targets.count, failures: failures)
         }
     }
@@ -299,7 +305,7 @@ final class SimulatorController: ObservableObject {
         status = L("正在清除 {0} 台设备的模拟定位…", "\(targets.count)")
         Task {
             defer { isApplying = false }
-            let failures = await apply(to: targets) { try DeviceBackend.clear(device: $0) }
+            let failures = await apply(to: targets, success: { self.journal.clear($0.id) }) { try DeviceBackend.clear(device: $0) }
             status = resultStatus(action: L("清除定位"), count: targets.count, failures: failures)
         }
     }
@@ -365,6 +371,7 @@ final class SimulatorController: ObservableObject {
 
     private func run(_ device: LocationDevice, seed: UInt64, index: Int, count: Int) async throws {
         guard let initial = liveConfigurations[device.id] else { return }
+        journal.begin(device.id, alias: deviceNames[device.id] ?? device.name, mode: "route")
         var route = LiveRoute(configuration: initial, seed: seed, index: index, count: count)
         try await setRoutePoint(route.point, on: device)
         try Task.checkCancellation()
@@ -419,6 +426,7 @@ final class SimulatorController: ObservableObject {
     private func setRoutePoint(_ point: Coordinate, on device: LocationDevice) async throws {
         try Task.checkCancellation()
         try await Task.detached { try DeviceBackend.set(point, device: device) }.value
+        journal.sent(device.id, point: point, now: ProcessInfo.processInfo.systemUptime)
     }
 
     func stop() {
@@ -428,12 +436,14 @@ final class SimulatorController: ObservableObject {
     }
 
     private func apply(to targets: [LocationDevice],
+                       success: @escaping @MainActor @Sendable (LocationDevice) -> Void,
                        operation: @escaping @Sendable (LocationDevice) throws -> Void) async -> [String] {
         await withTaskGroup(of: String?.self) { group in
             for device in targets {
                 group.addTask {
                     do {
                         try operation(device)
+                        await success(device)
                         return nil
                     } catch {
                         return "\(device.name)：\(error.localizedDescription)"

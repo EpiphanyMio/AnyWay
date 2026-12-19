@@ -127,6 +127,32 @@ function draw(points, preview, single, search, fit, editable) {
   if(search)searchLayer=L.circleMarker([search.latitude,search.longitude],{radius:7,color:'#4165ab',fillOpacity:.9}).addTo(map);
   if(fit&&points.length)map.fitBounds(L.latLngBounds(points.map(p=>[p.latitude,p.longitude])).pad(.2),{maxZoom:16});
 }
+let fenceLayer, deviceLayer, lastCircles;
+function showObservations(fences, devices) {
+  if (!map) return;
+  if (!fenceLayer) {
+    fenceLayer = L.layerGroup().addTo(map);
+    deviceLayer = L.layerGroup().addTo(map);
+  }
+  const stamp = JSON.stringify(fences);
+  if (stamp !== lastCircles) {
+    lastCircles = stamp;
+    fenceLayer.clearLayers();
+    for (const f of fences) {
+      L.circle([f.center.latitude, f.center.longitude], {
+        radius:f.radius, color:'#c76a18', weight:2, fillOpacity:.12, interactive:false
+      }).bindTooltip(f.id, {permanent:true,direction:'top'}).addTo(fenceLayer);
+    }
+  }
+  deviceLayer.clearLayers();
+  for (const d of devices) {
+    const label = document.createElement('span');
+    label.textContent = d.alias;
+    L.circleMarker([d.latitude, d.longitude], {radius:9, color:'#ffffff', weight:2,
+      fillColor:'#c7354e', fillOpacity:1, interactive:false}).bindTooltip(label,
+      {permanent:true, direction:'right', offset:[8,0]}).addTo(deviceLayer);
+  }
+}
 function focus(lat,lon){if(map)map.setView([lat,lon],16)}
 function setTheme(dark){document.body.classList.toggle('dark',dark)}
 init();

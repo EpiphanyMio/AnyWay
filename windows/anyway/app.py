@@ -21,6 +21,7 @@ from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
+from . import gpx
 from .core import (PRESET_WIRE, preset_from_wire, Configuration, Coordinate, DynamicPlan, LiveRoute, RouteStepper,
                    closed, generate_track, pace_to_speed, parse_points, route_length, speed_to_pace)
 from .ios import PhoneSession, check_ip, connected_devices_with_status, prepare_wireless
@@ -367,8 +368,9 @@ class MainWindow(QMainWindow):
         toolbar.addWidget(subtitle)
         toolbar.addStretch()
         self._button("设置", lambda: self.show_settings(), toolbar)
-        self.import_button = self._button("导入配置", self.import_config, toolbar)
-        self.save_button = self._button("保存配置", self.save_config, toolbar)
+        self.import_button = self._button("导入 JSON / GPX", self.import_config, toolbar)
+        self.save_button = self._button("保存配置 JSON", self.save_config, toolbar)
+        self._button("导出坐标 GPX", self.export_gpx, toolbar)
         outer.addLayout(toolbar)
         self.update_banner = QWidget()
         banner = QHBoxLayout(self.update_banner)
@@ -866,12 +868,57 @@ class MainWindow(QMainWindow):
         except (ValueError, OSError) as exc:
             self.status.setText(str(exc))
 
+    def export_gpx(self):
+        try:
+            points = parse_points(self.route_text.toPlainText()) if self.text_pending else self.points
+            data = gpx.encode([points or [self._single_coordinate()]])
+            path, _ = QFileDialog.getSaveFileName(self, "导出坐标 GPX", self.name.text() + ".gpx", "GPX (*.gpx)")
+            if path:
+                Path(path).write_bytes(data)
+                self.status.setText("已导出 GPX 坐标。")
+        except (ValueError, OSError) as exc:
+            self.status.setText(str(exc))
+
+    def _import_gpx(self, document):
+        segments = document.segments
+        index = 0
+        if len(segments) > 1:
+            choices = [f"第 {i} 段 · {len(s)} 个点" for i, s in enumerate(segments, 1)]
+            chosen, ok = QInputDialog.getItem(self, "选择分段", "只导入所选分段，不连接其他分段。", choices, 0, False)
+            if not ok:
+                return
+            index = choices.index(chosen)
+        points = segments[index]
+        detail = [f"{len(points)} 个点 · WGS-84"]
+        if points[0] != points[-1]:
+            detail.append("这是开放轨迹。播放时将从终点直线返回起点。导出 GPX 时仍保留原点序。")
+        elif len(points) == 1:
+            detail.append("此分段将作为单点导入。")
+        if document.has_metadata:
+            detail.append("仅导入坐标。时间、海拔和其他元数据不会保存或控制速度。")
+        detail.append("是否确认并替换当前编辑的坐标？")
+        if QMessageBox.question(self, "导入 GPX", "\n".join(detail),
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        selected = document.selected(index, allow_return=True)
+        self.latitude.setText(str(selected[0].latitude))
+        self.longitude.setText(str(selected[0].longitude))
+        self.points = selected if len(selected) > 1 else []
+        self.editor_tabs.setCurrentIndex(0)
+        self._sync_text()
+        self.draw_map(True)
+        self.status.setText(f"已导入 GPX，共 {len(selected)} 个点。")
+
     def import_config(self):
-        path, _ = QFileDialog.getOpenFileName(self, "导入配置", "", "JSON (*.json)")
+        path, _ = QFileDialog.getOpenFileName(self, "导入配置", "", "JSON / GPX (*.json *.gpx)")
         if not path:
             return
         try:
-            config = Configuration.from_json(Path(path).read_text(encoding="utf-8"))
+            data = gpx.read_file(Path(path))
+            if Path(path).suffix.lower() == ".gpx":
+                self._import_gpx(gpx.decode(data))
+                return
+            config = Configuration.from_json(data.decode("utf-8"))
             self._apply_config(config)
             self.status.setText("配置已导入：" + path)
         except (ValueError, OSError, KeyError, TypeError) as exc:

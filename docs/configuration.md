@@ -12,3 +12,11 @@ AnyWay reads and writes JSON in UTF-8. The shared [fixtures](../tests/fixtures/s
 | Desktop devices | A shared draft persists. Per-device overrides belong to the current session and use the same editor fields. Returning to shared settings discards that override only. |
 
 The map editor stores generated loop points. Device identifiers, pairing data, recent addresses, the selected interface and update preferences never enter a route export. The editor can contain fewer than two points. Playback requires a nonzero length.
+
+## GPX 1.1
+
+Use **Import JSON / GPX** on any host. The file must be UTF-8, at most 8 MiB and contain at most 10,000 coordinates in up to 256 nonempty tracks/segments or routes. A route is a single segment. Choose one segment per import. No line is drawn across a gap. Waypoint-only or mixed standalone waypoint documents, invalid coordinates, DTDs and entity declarations are rejected. A single point becomes a fixed position.
+
+The confirmation panel identifies an open path. **Confirm return and import** authorizes a final straight leg back to its start for each playback pass. Cancel to leave the editor unchanged. Original point order is retained when exporting. AnyWay does not offer open-ended playback. GPX carries spatial coordinates only. Elevation, timestamps, styles, extensions and speed settings are not saved or used to drive playback. Use JSON for movement settings.
+
+The HarmonyOS transport uses a separate encoder for testhelper. Its batch limit is 1,000 samples and integer intervals. The desktop editor still permits 10,000 points.

@@ -3,6 +3,9 @@ import Foundation
 @main struct Interop {
     static func main() throws {
         let directory = URL(fileURLWithPath: CommandLine.arguments[1])
+        let gpx = try GPXCodec.decode(GPXCodec.readFile(directory.appendingPathComponent("from-python.gpx")))
+        precondition(gpx.segments.map(\.count) == [1, 2, 3, 1])
+        try GPXCodec.encode(gpx.segments).write(to: directory.appendingPathComponent("from-swift.gpx"))
         let suite = "AnyWay-interop-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }

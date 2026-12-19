@@ -47,6 +47,7 @@ struct ContentView: View {
     @State private var perimeter = "400"
     @State private var editorMode = 0
     @State private var selectingSinglePoint = false
+    @State private var pendingGPX: SpatialGPX?
     @State private var showingSettings = false
     @State private var updateMessage: String?
     @State private var checkedAtStartup = false
@@ -89,6 +90,21 @@ struct ContentView: View {
             .padding(.vertical, 12)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .sheet(isPresented: Binding(get: { pendingGPX != nil }, set: { if !$0 { pendingGPX = nil } })) {
+            if let pendingGPX {
+                GPXImportView(document: pendingGPX) { path in
+                    guard let first = path.first else { return }
+                    latitude = String(first.latitude)
+                    longitude = String(first.longitude)
+                    points = path.count == 1 ? [] : path
+                    selectingSinglePoint = path.count == 1
+                    editorMode = 0
+                    syncRouteText()
+                    fitRevision += 1
+                    controller.status = "已导入 GPX，共 \(path.count) 个点。"
+                }
+            }
+        }
         .onAppear {
             if !checkedAtStartup {
                 checkedAtStartup = true
@@ -248,16 +264,13 @@ struct ContentView: View {
                 Label("设置", systemImage: "gearshape")
             }
             .keyboardShortcut(",", modifiers: .command)
-            Button {
-                importConfiguration()
-            } label: {
-                Label("导入配置", systemImage: "square.and.arrow.down")
+            Button { importConfiguration() } label: {
+                Label("导入 JSON / GPX", systemImage: "square.and.arrow.down")
             }
-            Button {
-                saveConfiguration()
-            } label: {
-                Label("保存配置", systemImage: "square.and.arrow.up")
-            }
+            Menu {
+                Button("保存配置 JSON") { saveConfiguration() }
+                Button("导出坐标 GPX") { saveGPX() }
+            } label: { Label("导出", systemImage: "square.and.arrow.up") }.fixedSize()
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 16)
@@ -1112,13 +1125,32 @@ struct ContentView: View {
         }
     }
 
+    private func saveGPX() {
+        do {
+            let route = try resolvedPoints()
+            let path = try route.isEmpty ? [RouteParser.coordinate(latitude: latitude, longitude: longitude)] : route
+            let data = try GPXCodec.encode([path])
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.anyWayGPX]
+            panel.nameFieldStringValue = "\(name).gpx"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try data.write(to: url, options: .atomic)
+            controller.status = "已导出 GPX 坐标。"
+        } catch { controller.status = "保存失败：\(error.localizedDescription)" }
+    }
+
     private func importConfiguration() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
+        panel.allowedContentTypes = [.json, .anyWayGPX]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            let config = try ConfigurationCodec.decode(Data(contentsOf: url))
+            let data = try GPXCodec.readFile(url)
+            if url.pathExtension.lowercased() == "gpx" {
+                pendingGPX = try GPXCodec.decode(data)
+                return
+            }
+            let config = try ConfigurationCodec.decode(data)
             name = config.name
             latitude = String(config.point.latitude)
             longitude = String(config.point.longitude)

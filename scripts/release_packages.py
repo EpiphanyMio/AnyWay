@@ -32,7 +32,7 @@ INPUTS = {
         "ios",
         *(f"mac/Sources/AnyWay/{name}.swift" for name in (
             "LiveRoute", "LocalPreferences", "MotionProfile", "PlaceSearchController",
-            "ReleaseNotes", "Route", "RouteConfiguration", "TrackTemplate", "UpdateChecker",
+            "ReleaseNotes", "Route", "RouteConfiguration", "TrackTemplate", "UpdateChecker", "GPXImportView", "GPX",
         )),
     ),
 }

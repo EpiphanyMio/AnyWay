@@ -156,6 +156,22 @@ final class SimulationModel: ObservableObject {
         mode = route.isEmpty ? .point : .route
     }
 
+    func applyCoordinates(_ points: [Coordinate]) {
+        guard editable, let first = points.first else { return }
+        selected = first
+        replaceRoute(points.count > 1 ? points : [])
+        mode = points.count > 1 ? .route : .point
+        options.editorMode = 0
+        message = "已导入 GPX，共 \(points.count) 个点。"
+    }
+
+    func spatialPoints() throws -> [Coordinate] {
+        if mode == .point, let selected { return [selected] }
+        let points = try resolvedPoints()
+        guard !points.isEmpty else { throw GPXError.empty }
+        return points
+    }
+
     func configuration() throws -> RouteConfiguration {
         let points = try resolvedPoints()
         guard let point = selected ?? points.first else { throw RouteError.invalidCoordinate }

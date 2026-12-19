@@ -23,6 +23,8 @@ struct WorkbenchView: View {
     @State private var startupUpdate: String?
     @State private var didStart = false
     @State private var importing = false
+    @State private var pendingGPX: SpatialGPX?
+    @State private var exportType: UTType = .json
     @State private var readingConfiguration = false
     @State private var exporting = false
     @State private var document: ConfigurationDocument?
@@ -84,7 +86,22 @@ struct WorkbenchView: View {
         }
         // File providers can tag a .json file as text or generic data.
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], onCompletion: importConfiguration)
-        .fileExporter(isPresented: $exporting, document: document, contentType: .json,
+        .sheet(isPresented: Binding(get: { pendingGPX != nil }, set: { if !$0 { pendingGPX = nil } })) {
+            if let pendingGPX {
+                ScrollView {
+                    GPXImportView(document: pendingGPX) { path in
+                        guard model.editable, model.phase != .route else {
+                            model.message = "请先停止当前路线。"
+                            return
+                        }
+                        model.applyCoordinates(path)
+                        searchPoint = nil
+                        focus = MapFocus(points: path)
+                    }
+                }.presentationDetents([.medium, .large])
+            }
+        }
+        .fileExporter(isPresented: $exporting, document: document, contentType: exportType,
                       defaultFilename: model.configurationName) { result in
             if case .failure(let error) = result { model.message = error.localizedDescription }
         }
@@ -171,10 +188,12 @@ struct WorkbenchView: View {
             .matchedTransitionSource(id: "search", in: sheets)
 
             Menu {
-                Button(readingConfiguration ? "正在导入配置…" : "导入配置",
+                Button(readingConfiguration ? "正在导入配置…" : "导入 JSON / GPX",
                        systemImage: "square.and.arrow.down") { importing = true }
                     .disabled(!model.editable || readingConfiguration)
                 Button("保存配置", systemImage: "square.and.arrow.up", action: exportConfiguration)
+                    .disabled(model.selected == nil && model.route.isEmpty && !model.textPending)
+                Button("导出坐标 GPX", systemImage: "point.topleft.down.to.point.bottomright.curvepath") { exportGPX() }
                     .disabled(model.selected == nil && model.route.isEmpty && !model.textPending)
                 Button("设置", systemImage: "gearshape") { setup = true }
             } label: {
@@ -512,14 +531,21 @@ struct WorkbenchView: View {
             defer { readingConfiguration = false }
             do {
                 let url = try result.get()
-                guard url.pathExtension.lowercased() == "json" else {
-                    model.message = "请选择扩展名为 .json 的 AnyWay 配置文件。"
+                let ext = url.pathExtension.lowercased()
+                guard ["json", "gpx"].contains(ext) else {
+                    model.message = "请选择 .json 或 .gpx 文件。"
                     return
                 }
                 model.message = "正在读取配置…"
-                let configuration = try await Task.detached(priority: .userInitiated) {
+                let data = try await Task.detached(priority: .userInitiated) {
                     try ConfigurationDocument.read(from: url)
                 }.value
+                if ext == "gpx" {
+                    pendingGPX = try await Task.detached { try GPXCodec.decode(data) }.value
+                    model.message = nil
+                    return
+                }
+                let configuration = try ConfigurationCodec.decode(data)
                 guard model.editable else {
                     model.message = "当前无法应用配置，请等定位操作结束后再导入。"
                     return
@@ -536,8 +562,17 @@ struct WorkbenchView: View {
         }
     }
 
+    private func exportGPX() {
+        do {
+            document = ConfigurationDocument(data: try GPXCodec.encode([model.spatialPoints()]))
+            exportType = .anyWayGPX
+            exporting = true
+        } catch { model.message = error.localizedDescription }
+    }
+
     private func exportConfiguration() {
         do {
+            exportType = .json
             document = ConfigurationDocument(data: try ConfigurationCodec.encode(model.configuration()))
             exporting = true
         } catch {
@@ -607,7 +642,7 @@ struct CoordinateEntry: View {
 }
 
 private struct ConfigurationDocument: FileDocument {
-    static let readableContentTypes: [UTType] = [.json]
+    static let readableContentTypes: [UTType] = [.json, .anyWayGPX]
     let data: Data
 
     init(data: Data) { self.data = data }
@@ -617,14 +652,14 @@ private struct ConfigurationDocument: FileDocument {
         self.data = data
     }
 
-    static func read(from url: URL) throws -> RouteConfiguration {
+    static func read(from url: URL) throws -> Data {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
 
         var coordinationError: NSError?
-        var result: Result<RouteConfiguration, Error>?
+        var result: Result<Data, Error>?
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { file in
-            result = Result { try ConfigurationCodec.decode(Data(contentsOf: file)) }
+            result = Result { try GPXCodec.readFile(file) }
         }
         if let coordinationError { throw coordinationError }
         guard let result else { throw CocoaError(.fileReadUnknown) }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx creator="AnyWay test" xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
+  <rte><rtept lat="-90" lon="180"/></rte>
+  <trk>
+    <trkseg>
+      <trkpt lat="1.1234567891" lon="179.998"><ele>8</ele><time>2020-01-01T00:00:00Z</time></trkpt>
+      <trkpt lat="2" lon="-179.998"/>
+    </trkseg>
+    <trkseg><trkpt lat="0" lon="1"/><trkpt lat="0" lon="2"/><trkpt lat="0" lon="1"/></trkseg>
+  </trk>
+  <trk><trkseg><trkpt lat="15" lon="30"/></trkseg></trk>
+</gpx>

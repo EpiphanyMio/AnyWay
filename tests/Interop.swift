@@ -3,6 +3,16 @@ import Foundation
 @main struct Interop {
     static func main() throws {
         let directory = URL(fileURLWithPath: CommandLine.arguments[1])
+        #if DEBUG
+        let source = try ShareLink.parse(String(contentsOf: directory.appendingPathComponent("share.txt"), encoding: .ascii))
+        let link = ShareLink(host: "127.0.0.1", port: source.port, size: source.size, token: source.token, hash: source.hash)
+        let client = ShareLink.randomHex(bytes: 16)
+        let first = try LocalSocket.loopback(link, client: client, confirm: false)
+        let retry = try LocalSocket.loopback(link, client: client, confirm: false)
+        let downloaded = try ConfigurationCodec.decode(retry)
+        precondition(first == retry && downloaded.dynamicSpeedPlan.preset.rawValue == "easy")
+        _ = try LocalSocket.loopback(link, client: client, confirm: true)
+        #endif
         let gpx = try GPXCodec.decode(GPXCodec.readFile(directory.appendingPathComponent("from-python.gpx")))
         precondition(gpx.segments.map(\.count) == [1, 2, 3, 1])
         try GPXCodec.encode(gpx.segments).write(to: directory.appendingPathComponent("from-swift.gpx"))

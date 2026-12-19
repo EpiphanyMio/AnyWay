@@ -30,6 +30,7 @@ from .geofence import Journal
 from .faults import FaultPlan, WriteLog, MASK, STEP
 from .fault_panel import FaultPanel
 from .fence_panel import FencePanel
+from .share_panel import SharePanel
 from .core import (PRESET_WIRE, preset_from_wire, Configuration, Coordinate, DynamicPlan, LiveRoute, RouteStepper,
                    closed, generate_track, pace_to_speed, parse_points, route_length, speed_to_pace)
 from .ios import PhoneSession, check_ip, connected_devices_with_status, prepare_wireless
@@ -424,6 +425,7 @@ class MainWindow(QMainWindow):
         self.tools_menu = QMenu(tools)
         self.tools_menu.addAction(tr("围栏"), self.show_fences)
         self.tools_menu.addAction(tr("异常注入"), self.show_faults)
+        self.tools_menu.addAction(tr("局域网分享"), self.show_share)
         tools.setMenu(self.tools_menu)
         toolbar.addWidget(tools)
         self._button(tr("设置"), lambda: self.show_settings(), toolbar)
@@ -1283,6 +1285,18 @@ class MainWindow(QMainWindow):
                 self.ios_sessions[identifier] = session
             return self.ios_sessions[identifier]
         return self.android_bridge if kind == "android" else self.harmony_bridge
+
+    def show_share(self):
+        try:
+            panel = SharePanel(self, self._configuration().to_json().encode("utf-8"))
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            return
+        try:
+            panel.exec()
+        finally:
+            panel.cancel()
+            panel.deleteLater()
 
     def show_faults(self):
         panel = FaultPanel(self)

@@ -58,6 +58,7 @@ struct ContentView: View {
     @State private var hasLoadedDraft = false
     @State private var hasSavedDraft = false
 
+    @State private var shareData: Data?
     @State private var showingFaults = false
     @State private var showingFences = false
     private let accent = Color.indigo
@@ -145,6 +146,9 @@ struct ContentView: View {
                     controller.updateRun(deviceID: device.id, configuration: config)
                 }
             }
+        }
+        .sheet(isPresented: Binding(get: { shareData != nil }, set: { if !$0 { shareData = nil } })) {
+            if let shareData { SharePanel(snapshot: shareData) }
         }
         .sheet(isPresented: $showingFaults) { FaultPanel(controller: controller) }
         .sheet(isPresented: $showingFences) {
@@ -270,6 +274,10 @@ struct ContentView: View {
             Menu {
                 Button(L("围栏")) { showingFences = true }
                 Button(L("异常注入")) { showingFaults = true }
+                Button(L("局域网分享")) {
+                    do { shareData = try ConfigurationCodec.encode(configuration(from: routeDraft)) }
+                    catch { controller.status = error.localizedDescription }
+                }
             } label: { Label(L("测试工具"), systemImage: "slider.horizontal.3") }.fixedSize()
             Button { showingSettings = true } label: {
                 Label(L("设置"), systemImage: "gearshape")

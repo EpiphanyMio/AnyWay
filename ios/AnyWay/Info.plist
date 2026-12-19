@@ -13,7 +13,8 @@
     <key>LSRequiresIPhoneOS</key><true/>
     <key>LSApplicationQueriesSchemes</key><array><string>localdevvpn</string></array>
     <key>NSBonjourServices</key><array><string>_remotepairing-pairable-host._tcp</string></array>
-    <key>NSLocalNetworkUsageDescription</key><string>允许 AnyWay 发布本机配对服务，并连接这台 iPhone 上的开发者定位服务。</string>
+    <key>NSCameraUsageDescription</key><string>Scan an AnyWay configuration QR code on your computer.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Pair this iPhone, use its developer service and receive a route from your computer.</string>
     <key>NSLocationWhenInUseUsageDescription</key><string>用于在切换到系统设置或其他 App 时维持正在进行的本机配对或定位模拟。</string>
     <key>UIBackgroundModes</key><array><string>location</string></array>
     <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>

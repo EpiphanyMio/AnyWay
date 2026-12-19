@@ -25,6 +25,7 @@ struct WorkbenchView: View {
     @State private var importing = false
     @State private var pendingGPX: SpatialGPX?
     @State private var exportType: UTType = .json
+    @State private var scanningConfiguration = false
     @State private var readingConfiguration = false
     @State private var exporting = false
     @State private var document: ConfigurationDocument?
@@ -77,6 +78,18 @@ struct WorkbenchView: View {
         }
         .sheet(isPresented: $releaseNotes, onDismiss: { lastShown = updates.currentVersion }) {
             ReleaseNotesView(version: updates.currentVersion)
+        }
+        .sheet(isPresented: $scanningConfiguration) {
+            ScanConfiguration { configuration, confirmed in
+                guard model.editable else {
+                    model.message = L("当前无法应用配置，请等定位操作结束后再导入。")
+                    return
+                }
+                model.apply(configuration)
+                searchPoint = nil
+                focus = MapFocus(points: configuration.route.isEmpty ? [configuration.point] : configuration.route)
+                model.message = confirmed ? L("已导入配置：{0}", configuration.name) : L("已导入配置，电脑未确认关闭。请在电脑上停止分享。")
+            }
         }
         .sheet(isPresented: $coordinateEntry) {
             CoordinateEntry(point: model.mode == .point ? model.selected : nil) { point in
@@ -190,6 +203,8 @@ struct WorkbenchView: View {
             Menu {
                 Button(readingConfiguration ? L("正在导入配置…") : L("导入 JSON / GPX"),
                        systemImage: "square.and.arrow.down") { importing = true }
+                    .disabled(!model.editable || readingConfiguration)
+                Button(L("扫码导入"), systemImage: "qrcode.viewfinder") { scanningConfiguration = true }
                     .disabled(!model.editable || readingConfiguration)
                 Button(L("保存配置"), systemImage: "square.and.arrow.up", action: exportConfiguration)
                     .disabled(model.selected == nil && model.route.isEmpty && !model.textPending)

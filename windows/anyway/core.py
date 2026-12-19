@@ -17,7 +17,8 @@ class Coordinate:
     longitude: float
 
     def __post_init__(self):
-        if not (math.isfinite(self.latitude) and -90 <= self.latitude <= 90
+        if not (type(self.latitude) in (int, float) and type(self.longitude) in (int, float)
+                and math.isfinite(self.latitude) and -90 <= self.latitude <= 90
                 and math.isfinite(self.longitude) and -180 <= self.longitude <= 180):
             raise ValueError(tr("纬度须在 -90～90，经度须在 -180～180。"))
 
@@ -150,12 +151,17 @@ class Configuration:
     schemaVersion: int = 1
 
     def validate(self):
-        if self.schemaVersion != 1:
+        if type(self.schemaVersion) is not int or self.schemaVersion != 1:
             raise ValueError(tr("不支持此配置文件版本。"))
-        if not self.name.strip():
+        if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError(tr("请填写配置名称。"))
         if len(self.route) > 10_000:
             raise ValueError(tr("路径最多支持 10000 个点。"))
+        numeric = (self.speedMetersPerSecond, self.jitterPercent, self.pathVariationMeters,
+                   self.dynamicSpeedPlan.intervalKilometers, self.dynamicSpeedPlan.recoverySeconds)
+        if (type(self.dynamicSpeed) is not bool or type(self.dynamicSpeedPlan.lowPaceSeconds) is not int
+                or not all(type(n) in (int, float) and math.isfinite(n) for n in numeric)):
+            raise ValueError(tr("配置字段类型或数值无效。"))
         if not (math.isfinite(self.speedMetersPerSecond) and self.speedMetersPerSecond > 0
                 and math.isfinite(self.jitterPercent) and 0 <= self.jitterPercent <= 100
                 and type(self.passes) is int and 1 <= self.passes <= 1000
@@ -173,11 +179,19 @@ class Configuration:
 
     @classmethod
     def from_json(cls, text: str) -> Configuration:
-        raw = json.loads(text)
+        try:
+            return cls._decode(json.loads(text))
+        except (TypeError, KeyError, AttributeError, RecursionError, OverflowError) as exc:
+            raise ValueError(tr("配置字段类型或数值无效。")) from exc
+
+    @classmethod
+    def _decode(cls, raw):
         if not isinstance(raw, dict):
             raise ValueError(tr("配置须是 JSON 对象。"))
         data = {key: raw[key] for key in ("schemaVersion", "name", "point", "route",
                 "speedMetersPerSecond", "jitterPercent", "passes")}
+        if not isinstance(data["route"], list) or len(data["route"]) > 10000:
+            raise ValueError(tr("配置字段类型或数值无效。"))
         data["point"] = Coordinate(**data["point"])
         data["route"] = [Coordinate(**point) for point in data["route"]]
         data["pathVariationMeters"] = raw.get("pathVariationMeters", 2)

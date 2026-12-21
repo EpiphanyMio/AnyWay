@@ -2,6 +2,12 @@ name: AnyWay release
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified packages to a new release
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -185,7 +191,7 @@ jobs:
   publish:
     needs: [plan, mac, windows, ios]
     if: >-
-      ${{ !cancelled() && needs.plan.result == 'success'
+      ${{ inputs.publish && !cancelled() && needs.plan.result == 'success'
           && (needs.mac.result == 'success' || needs.plan.outputs.build_mac == 'false')
           && (needs.windows.result == 'success' || needs.plan.outputs.build_windows == 'false')
           && (needs.ios.result == 'success' || needs.plan.outputs.build_ios == 'false') }}

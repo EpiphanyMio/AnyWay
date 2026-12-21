@@ -1,18 +1,7 @@
 name: AnyWay release
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - VERSION
-      - RELEASE_NOTES.json
-      - assets/**
-      - mac/**
-      - windows/**
-      - ios/**
-      - scripts/build_icns.py
-      - scripts/release_packages.py
-      - .github/workflows/release.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,6 +12,7 @@ concurrency:
 
 jobs:
   plan:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       build_mac: ${{ steps.packages.outputs.build_mac }}
@@ -131,6 +121,7 @@ jobs:
         shell: pwsh
         run: |
           python windows/scripts/verify_bundle.py windows/dist/AnyWay
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./windows/dist/AnyWay/anyway-cli.exe devices --dry-run --json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./windows/dist/AnyWay/AnyWayBridge.exe --self-test

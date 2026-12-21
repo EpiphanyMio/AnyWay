@@ -26,3 +26,11 @@ Save a [schema 1 JSON](docs/configuration.md) file to share coordinates and move
 Run `python3 scripts/check_versions.py`. Use `swift test` in `mac/` and `python -m unittest discover -s tests -v` in `windows/`. On a Mac, `python3 scripts/check_interop.py` checks Python, Swift and iPhone editor compatibility.
 
 The Apple builds require Xcode. Use `bash mac/scripts/build-app.sh`, `bash mac/scripts/build-pkg.sh` or `bash ios/scripts/build.sh device`. On Windows run `powershell -File windows\scripts\build.ps1`. The root `VERSION` governs both desktops, both Android companions and iPhone. Unchanged packages may retain an earlier internal version and filename after verification.
+
+## Desktop workbench
+
+Import JSON or GPX, generate loops, plan A/B playback, and export local geofence reference events. Read the [configuration](docs/configuration.md), [playback](docs/playback.md), [geofence](docs/geofences.md), and [fault injection](docs/faults.md) guides. The [Windows CLI](docs/cli.md) supports a virtual device for automated tests. The [iPhone LAN import](docs/local-transfer.md) receives a route snapshot from either desktop.
+
+## Support
+
+Use the issue template for a reproducible problem. Include the host, target and connection, with private fields removed. [Contributing](CONTRIBUTING.md) · [Privacy](docs/privacy.md) · [Other test workflows](docs/alternatives.md) · [Third-party licenses](THIRD_PARTY.md)

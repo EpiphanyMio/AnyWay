@@ -18,6 +18,8 @@ cp scripts/aw_language.py "$app_dir/Contents/Resources/aw_language.py"
 cp scripts/iphone_location_bridge.py "$app_dir/Contents/Resources/iphone_location_bridge.py"
 cp scripts/iphone_wireless.py "$app_dir/Contents/Resources/iphone_wireless.py"
 cp ../RELEASE_NOTES.json "$app_dir/Contents/Resources/RELEASE_NOTES.json"
+mkdir -p "$app_dir/Contents/Resources/licenses"
+cp ../LICENSE ../THIRD_PARTY.md ../licenses/*.txt "$app_dir/Contents/Resources/licenses/"
 python3 ../scripts/build_icns.py ../assets/app-icon-macos.png \
     "$app_dir/Contents/Resources/AnyWay.icns"
 if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then

@@ -1,7 +1,11 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
-if (-not (Test-Path .venv)) { py -3.12 -m venv .venv }
+if (-not (Test-Path .venv)) {
+  python -m venv .venv
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 & .venv\Scripts\python.exe -m pip install -r requirements-build.txt
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # PyInstaller resolves Qt's icuuc.dll dependency from PATH. Keep unrelated ICU
 # builds (for example, a Poppler runtime) from being bundled ahead of Windows' ICU.
 $systemIcuDirectory = Join-Path $env:SystemRoot "System32"

@@ -39,6 +39,8 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/Payload"
 /usr/bin/ditto --norsrc "$app" "$stage/Payload/AnyWay.app"
+mkdir "$stage/Payload/AnyWay.app/licenses"
+cp "$ios_dir/../LICENSE" "$ios_dir/../THIRD_PARTY.md" "$ios_dir/ThirdParty/idevice-LICENSE.txt" "$stage/Payload/AnyWay.app/licenses/"
 output="$build_dir/AnyWay-$version-iOS-unsigned.ipa"
 /usr/bin/ditto -c -k --norsrc --keepParent "$stage/Payload" "$stage/AnyWay.ipa"
 mv -f "$stage/AnyWay.ipa" "$output"

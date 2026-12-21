@@ -10,6 +10,9 @@ assets = [
     ("anyway/qwebchannel.js", "anyway"),
     ("anyway/vendor", "anyway/vendor"),
     ("../assets/app-icon.png", "assets"),
+    ("../LICENSE", "licenses"),
+    ("../THIRD_PARTY.md", "licenses"),
+    ("../licenses", "licenses"),
     ("../VERSION", "."),
     ("../RELEASE_NOTES.json", "."),
 ]
